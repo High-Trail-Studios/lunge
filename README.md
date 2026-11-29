@@ -54,19 +54,25 @@ listed, or if AWS has none for it.
 A filter appears for long lists. Profiles whose account role AWS no longer
 lists are marked "not listed".
 
-**Tag accounts by environment.** Right-click an account in the table to tag
-it **Production**, **Staging**, **Development**, **Test**, or **Sandbox**.
-Its rows (every role in that account) take the tag's color, and a badge
-shows the tag's name, so color is never the only signal. Click the badge to
-change or remove the tag; typing "prod" in the filter finds tagged rows.
-The colors are a fixed set tuned for the light and dark themes, not a
-free color picker.
+**Tag accounts by environment.** Click **+ Tag** in the table's first
+column to tag an account **Production**, **Staging**, **Development**,
+**Test**, or **Sandbox**. Its rows (every role in that account) take the
+tag's color, and the column shows the tag's name, so color is never the only
+signal. Click the tag to change or remove it; typing "prod" in the filter
+finds tagged rows. The five tags and their colors are fixed, tuned for the
+light and dark themes; there's no color picker or custom tags.
 
-**Settings** (next to Log in) holds Lunge's own options for the session.
-For now that's the **default region for new profiles**: **Name** fills it in
-instead of the session's SSO region, which is where IAM Identity Center
-lives and often not where your workloads run. Existing profiles keep their
-region.
+**Settings** (next to Log in) holds Lunge's own options for the session:
+
+- **Default region for new profiles.** **Name** fills it in instead of the
+  session's SSO region, which is where IAM Identity Center lives and often
+  not where your workloads run. Existing profiles keep their region.
+- **Excluded regions.** Pick regions you never use from the dropdown; each
+  one appears in a list with an × to bring it back. Excluded regions
+  disappear from this session's Region dropdowns, which shortens a list of
+  30-odd regions to the ones you actually use. A profile already set to an
+  excluded region still shows it. Your default region can't be excluded.
+  The **Name** dialog's region is a text box, so it isn't filtered.
 
 The status bar shows when Lunge last re-read your files and has zoom presets
 (100% to 200%; Ctrl + / Ctrl - / Ctrl 0 work too), which help on high-DPI
@@ -134,7 +140,8 @@ credentials:
   `~/Library/Application Support/lunge/app.ron` on macOS,
   `%APPDATA%\lunge\data\app.ron` on Windows.
 - **Session settings** (each session's default region for new profiles,
-  and your account tags), keyed by session name and account ID:
+  excluded regions, and your account tags), keyed by session name and
+  account ID:
   `~/.config/lunge/settings.json` on Linux (or under `$XDG_CONFIG_HOME`),
   `~/Library/Application Support/lunge/settings.json` on macOS,
   `%APPDATA%\lunge\config\settings.json` on Windows. It's plain JSON, so

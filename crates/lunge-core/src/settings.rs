@@ -18,7 +18,7 @@
 //! parse, or that a newer Lunge wrote, makes the settings read-only until
 //! it's fixed, so hand edits and newer data aren't lost.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt;
 use std::io::{self, Write};
@@ -69,11 +69,17 @@ pub struct SessionSettings {
     /// Keyed by 12-digit account ID; a tag applies to every role in it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub account_tags: BTreeMap<String, Tag>,
+    /// Region codes left out of this session's region dropdowns, for
+    /// regions you never use. A profile already set to one still shows it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub excluded_regions: BTreeSet<String>,
 }
 
 impl SessionSettings {
     fn is_empty(&self) -> bool {
-        self.default_region.is_none() && self.account_tags.is_empty()
+        self.default_region.is_none()
+            && self.account_tags.is_empty()
+            && self.excluded_regions.is_empty()
     }
 }
 
@@ -144,6 +150,25 @@ impl Settings {
     pub fn set_default_region(&mut self, session: &str, region: Option<&str>) {
         let region = region.map(str::trim).filter(|r| !r.is_empty());
         self.edit_session(session, |s| s.default_region = region.map(String::from));
+    }
+
+    /// The regions hidden from a session's region dropdowns.
+    pub fn excluded_regions(&self, session: &str) -> Option<&BTreeSet<String>> {
+        self.session(session).map(|s| &s.excluded_regions)
+    }
+
+    /// Replaces a session's excluded regions. Blank codes are ignored.
+    pub fn set_excluded_regions<I, S>(&mut self, session: &str, regions: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let regions: BTreeSet<String> = regions
+            .into_iter()
+            .map(|r| r.as_ref().trim().to_string())
+            .filter(|r| !r.is_empty())
+            .collect();
+        self.edit_session(session, |s| s.excluded_regions = regions);
     }
 
     /// Tags an account, or removes its tag with `None`.
@@ -385,9 +410,29 @@ mod tests {
         let mut settings = Settings::default();
         settings.set_default_region("corp", Some("eu-west-1"));
         settings.set_account_tag("corp", "111122223333", Some(Tag::Staging));
+        settings.set_excluded_regions("corp", ["me-south-1"]);
         settings.set_default_region("corp", Some("  "));
         settings.set_account_tag("corp", "111122223333", None);
+        settings.set_excluded_regions("corp", [" "]);
         assert!(settings.sessions.is_empty());
+    }
+
+    #[test]
+    fn excluded_regions_round_trip_sorted() {
+        let (_dir, path) = temp_path();
+        update(&path, |s| {
+            s.set_excluded_regions("corp", ["me-south-1", "af-south-1", "me-south-1"]);
+        })
+        .unwrap();
+        let loaded = load(&path).unwrap();
+        let excluded: Vec<_> = loaded
+            .excluded_regions("corp")
+            .unwrap()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(excluded, ["af-south-1", "me-south-1"]);
+        assert_eq!(loaded.excluded_regions("other"), None);
     }
 
     #[test]

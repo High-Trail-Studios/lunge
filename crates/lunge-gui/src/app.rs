@@ -1,7 +1,7 @@
 //! The main window: a sidebar of providers (AWS for now) listing SSO
 //! sessions and access-key profiles, and a detail pane for the selection.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -1188,9 +1188,10 @@ impl SessionDetail<'_> {
         };
         accounts::sort_rows(&mut rows, self.sort.0, self.sort.1);
         let no_tags = BTreeMap::new();
-        let tags = match self.settings {
-            Ok(Some(s)) => &s.account_tags,
-            _ => &no_tags,
+        let no_exclusions = BTreeSet::new();
+        let (tags, excluded_regions) = match self.settings {
+            Ok(Some(s)) => (&s.account_tags, &s.excluded_regions),
+            _ => (&no_tags, &no_exclusions),
         };
         let tag_of =
             |row: &AccountRow| row.account_id.as_ref().and_then(|id| tags.get(id).copied());
@@ -1214,6 +1215,7 @@ impl SessionDetail<'_> {
             shell: Shell::current(),
             tags,
             tags_error: self.settings.err(),
+            excluded_regions,
         };
         let click = table.show(ui, &session.name, self.sort);
         let session = session.name.clone();
@@ -1260,10 +1262,11 @@ impl SessionDetail<'_> {
             _ => None,
         };
         let hover = match default_region {
-            Some(region) => format!(
-                "Lunge's options for this session. New profiles get region {region}; right-click an account to tag it."
-            ),
-            None => "Lunge's options for this session: default region for new profiles, and account tags".into(),
+            Some(region) => {
+                format!("Lunge's options for this session. New profiles get region {region}.")
+            }
+            None => "Lunge's options for this session, such as the default region for new profiles"
+                .into(),
         };
         ui.button("Settings").on_hover_text(hover).clicked()
     }
@@ -1415,6 +1418,8 @@ struct AccountTable<'a> {
     tags: &'a BTreeMap<String, Tag>,
     /// Why tags can't be changed (Lunge's settings file is unreadable).
     tags_error: Option<&'a str>,
+    /// Regions left out of the Region dropdowns (from Session settings).
+    excluded_regions: &'a BTreeSet<String>,
 }
 
 impl<'a> AccountTable<'a> {
@@ -1449,11 +1454,12 @@ impl<'a> AccountTable<'a> {
             .id_salt(("account-table", session))
             .show(ui, |ui| {
                 egui::Grid::new(("accounts", session))
-                    .num_columns(7)
+                    .num_columns(8)
                     .with_row_color(move |row, _| fills.get(row).copied().flatten())
                     .spacing([16.0, 6.0])
                     .min_row_height(30.0)
                     .show(ui, |ui| {
+                        header_label(ui, "Tag");
                         sort_header(ui, "Account ID", SortColumn::AccountId, sort);
                         sort_header(ui, "Account name", SortColumn::AccountName, sort);
                         sort_header(ui, "Role", SortColumn::Role, sort);
@@ -1477,20 +1483,34 @@ impl<'a> AccountTable<'a> {
     fn row(&self, ui: &mut Ui, row: &AccountRow) -> Option<RowClick> {
         let mut click = None;
         let token_only = row.account_id.is_none() && row.role_name.is_none();
-        let tag = self.tag(row);
-        // Tags belong to accounts, so a row without an account ID can't have one.
-        let taggable = row.account_id.is_some();
+        // The tag column: the badge, or a quiet "+ Tag"; either opens the
+        // tag menu. Tags belong to accounts, so rows without an ID get none.
+        if row.account_id.is_some() {
+            let tag = self.tag(row);
+            let control = match tag {
+                Some(tag) => tag_badge(ui, tag).on_hover_text(format!(
+                    "{tag} account; all its roles share this tag. Click to change it."
+                )),
+                None => ui
+                    .add(
+                        egui::Button::new(RichText::new("+ Tag").small().weak())
+                            .frame(false)
+                            .small(),
+                    )
+                    .on_hover_text(
+                        "Tag this account Production, Staging, Development, Test, or Sandbox",
+                    ),
+            };
+            egui::Popup::menu(&control).show(|ui| {
+                if let Some(choice) = tag_menu(ui, tag, self.tags_error) {
+                    click = Some(RowClick::Tag(choice));
+                }
+            });
+        } else {
+            ui.label("");
+        }
 
-        let id_cell = ui.horizontal(|ui| {
-            if let Some(tag) = tag {
-                let badge = tag_badge(ui, tag)
-                    .on_hover_text(format!("{tag} account. Click to change its tag."));
-                egui::Popup::menu(&badge).show(|ui| {
-                    if let Some(choice) = tag_menu(ui, Some(tag), self.tags_error) {
-                        click = Some(RowClick::Tag(choice));
-                    }
-                });
-            }
+        ui.horizontal(|ui| {
             ui.label(row.account_id.as_deref().unwrap_or(""));
             if self.have_listing && !row.listed && row.account_id.is_some() {
                 ui.label(RichText::new("not listed").small().weak())
@@ -1500,29 +1520,12 @@ impl<'a> AccountTable<'a> {
             }
         });
         // Blank when the portal hasn't been asked (or has no name for it).
-        let name_cell = ui.horizontal(|ui| ui.label(row.account_name.as_deref().unwrap_or("")));
-        let role_cell = ui.horizontal(|ui| {
-            if token_only {
-                ui.label(RichText::new("token only").small().weak())
-                    .on_hover_text(
-                        "This profile has no account or role; it only holds the SSO token.",
-                    );
-            } else {
-                ui.label(row.role_name.as_deref().unwrap_or(""));
-            }
-        });
-        if taggable {
-            // Right-click on the account's cells opens the tag menu.
-            for cell in [&id_cell.response, &name_cell.response, &role_cell.response] {
-                if let Some(choice) = self.tag_context_menu(cell, tag) {
-                    click = Some(RowClick::Tag(choice));
-                }
-            }
-            if tag.is_none() {
-                id_cell
-                    .response
-                    .on_hover_text("Right-click to tag this account (Production, Staging, …)");
-            }
+        ui.label(row.account_name.as_deref().unwrap_or(""));
+        if token_only {
+            ui.label(RichText::new("token only").small().weak())
+                .on_hover_text("This profile has no account or role; it only holds the SSO token.");
+        } else {
+            ui.label(row.role_name.as_deref().unwrap_or(""));
         }
 
         let Some(profile) = &row.profile else {
@@ -1573,13 +1576,6 @@ impl<'a> AccountTable<'a> {
         click
     }
 
-    /// The tag menu on right-click anywhere in `cell`. Returns a choice.
-    fn tag_context_menu(&self, cell: &egui::Response, current: Option<Tag>) -> Option<Option<Tag>> {
-        let mut choice = None;
-        cell.container_context_menu(|ui| choice = tag_menu(ui, current, self.tags_error));
-        choice
-    }
-
     /// The profile's default region, as a dropdown of every known region.
     /// Returns a newly picked region.
     fn region_picker(&self, ui: &mut Ui, profile: &str, current: Option<&str>) -> Option<String> {
@@ -1598,7 +1594,12 @@ impl<'a> AccountTable<'a> {
                 .width(110.0)
                 .height(320.0)
                 .show_ui(ui, |ui| {
-                    for region in regions::REGIONS {
+                    // Excluded regions are left out, unless it's the
+                    // profile's own region, so the list still shows it.
+                    let offered = regions::REGIONS.iter().filter(|r| {
+                        current == Some(r.code) || !self.excluded_regions.contains(r.code)
+                    });
+                    for region in offered {
                         let label = format!("{}   {}", region.code, region.name);
                         if ui
                             .selectable_label(current == Some(region.code), label)

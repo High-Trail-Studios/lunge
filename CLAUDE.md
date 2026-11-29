@@ -54,8 +54,9 @@ Two in-memory exceptions, both owner-approved:
 
 - **Lunge's own settings** (`lunge_core::settings`, owner decision
   2026-11-28): options that mean nothing to the AWS CLI (a session's
-  default region for new profiles, account environment tags) live in
-  Lunge's own JSON file, never as extra keys in `~/.aws/config`. Lunge
+  default region for new profiles, excluded regions, account environment
+  tags) live in Lunge's own JSON file, never as extra keys in
+  `~/.aws/config`. Lunge
   touches `~/.aws` only through the CLI (plus the rename above). The file
   is `~/.config/lunge/settings.json` (or `$XDG_CONFIG_HOME/lunge/`) on
   Linux, `~/Library/Application Support/lunge/settings.json` on macOS,
@@ -131,8 +132,8 @@ those is deferred). No SAML or role-chaining session types. No config
 editing beyond the profile rename, CLI-driven creation of sessions and
 profiles, and setting a profile's region through the CLI (no editing or
 deleting sessions), credential routing, or general-purpose engine. Lunge's
-own per-session settings (default region for new profiles, account tags) are
-in its settings file, not the AWS config.
+own per-session settings (default region for new profiles, excluded regions,
+account tags) are in its settings file, not the AWS config.
 
 ## Not a fork
 
@@ -152,7 +153,11 @@ pixels, names, logos, icons, strings, or layout.
   (`lunge_core::settings`, above), which the user can see, edit, and delete.
 - Account tags are a fixed set (`settings::Tag`), stored by name, with
   per-theme colors in `style::tag_color`; always shown with a text badge.
-  Don't add a free color picker.
+  They're set from the account table's Tag column (click the badge or
+  "+ Tag"), not right-click or the Settings modal. Don't add a free color
+  picker. User-defined tags are a possible future direction, left out of v1
+  (2026-11-28): they bring back picking colors, plus renaming and deleting
+  tags that are in use.
 - Renderer: eframe with `glow`, not the default `wgpu` (smaller binary and
   build), except on Windows, which uses `wgpu` (owner decision 2026-11-21):
   glow needs a real OpenGL driver, which Windows VMs, RDP/VDI sessions and
