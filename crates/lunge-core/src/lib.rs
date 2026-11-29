@@ -14,6 +14,9 @@
 //! are held in memory only for the duration of the federation HTTP call and
 //! are never written to disk, logged, or cached.
 //!
+//! Lunge's own settings (`settings`) are a separate JSON file in its config
+//! folder, never in `~/.aws`, and hold no credentials.
+//!
 //! Every code path that touches credential state must restate this invariant
 //! in a comment at the point of contact.
 
@@ -26,6 +29,7 @@ pub mod profiles;
 pub mod regions;
 pub mod rename;
 pub mod sessions;
+pub mod settings;
 
 use std::path::{Path, PathBuf};
 

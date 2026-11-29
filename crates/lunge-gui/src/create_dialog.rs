@@ -136,6 +136,15 @@ impl CreateProfileDialog {
         self.creating = Some(rx);
     }
 
+    /// Suggests `region` (the session's default region from Lunge's
+    /// settings) instead of the session's SSO region.
+    pub fn with_default_region(mut self, region: Option<String>) -> Self {
+        if let Some(region) = region {
+            self.region = region;
+        }
+        self
+    }
+
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome {
         if let Some(rx) = &self.creating
             && let Ok(result) = rx.try_recv()

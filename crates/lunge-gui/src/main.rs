@@ -7,6 +7,7 @@ mod add_session;
 mod app;
 mod create_dialog;
 mod rename_dialog;
+mod session_settings;
 mod style;
 mod theme;
 

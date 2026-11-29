@@ -52,6 +52,21 @@ Two in-memory exceptions, both owner-approved:
   afterwards to check the answers landed in the right keys. Don't replace
   this with a direct write without the owner's say-so.
 
+- **Lunge's own settings** (`lunge_core::settings`, owner decision
+  2026-11-28): options that mean nothing to the AWS CLI (a session's
+  default region for new profiles, account environment tags) live in
+  Lunge's own JSON file, never as extra keys in `~/.aws/config`. Lunge
+  touches `~/.aws` only through the CLI (plus the rename above). The file
+  is `~/.config/lunge/settings.json` (or `$XDG_CONFIG_HOME/lunge/`) on
+  Linux, `~/Library/Application Support/lunge/settings.json` on macOS,
+  `%APPDATA%\lunge\config\settings.json` on Windows. It holds session
+  names, account IDs, region codes, and tag names, never credentials.
+  `settings::update` re-reads before every write, writes atomically (through
+  symlinks, 0600 on Unix), and refuses to overwrite a file it can't parse or
+  that a newer Lunge wrote (`version`, `deny_unknown_fields`): a broken file
+  makes settings read-only, with the reason shown. Bump `VERSION` when the
+  format changes incompatibly.
+
 Comment this invariant at every point the code touches credential state. Any
 change that would weaken it needs an explicit decision from the owner.
 
@@ -115,7 +130,9 @@ AWS SSO sessions, plus a read-only list of access-key profiles (sign-in for
 those is deferred). No SAML or role-chaining session types. No config
 editing beyond the profile rename, CLI-driven creation of sessions and
 profiles, and setting a profile's region through the CLI (no editing or
-deleting sessions), credential routing, or general-purpose engine.
+deleting sessions), credential routing, or general-purpose engine. Lunge's
+own per-session settings (default region for new profiles, account tags) are
+in its settings file, not the AWS config.
 
 ## Not a fork
 
@@ -130,7 +147,12 @@ pixels, names, logos, icons, strings, or layout.
   (owner decision); code signing and Windows ARM64 are deferred.
 - Preferences: eframe `persistence` saves only the `Prefs` struct (zoom,
   theme, CLI drawer open) and window geometry; `persist_egui_memory` is off so no UI state
-  derived from AWS files reaches disk. Never put AWS data in `Prefs`.
+  derived from AWS files reaches disk. Never put AWS data in `Prefs`;
+  anything keyed by sessions or accounts goes in Lunge's settings file
+  (`lunge_core::settings`, above), which the user can see, edit, and delete.
+- Account tags are a fixed set (`settings::Tag`), stored by name, with
+  per-theme colors in `style::tag_color`; always shown with a text badge.
+  Don't add a free color picker.
 - Renderer: eframe with `glow`, not the default `wgpu` (smaller binary and
   build), except on Windows, which uses `wgpu` (owner decision 2026-11-21):
   glow needs a real OpenGL driver, which Windows VMs, RDP/VDI sessions and

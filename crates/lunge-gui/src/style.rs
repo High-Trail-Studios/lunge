@@ -1,7 +1,8 @@
 //! Presentation helpers: status colors and human-readable durations.
 
-use eframe::egui::Color32;
+use eframe::egui::{Color32, Visuals};
 use lunge_core::cache::SessionState;
+use lunge_core::settings::Tag;
 use lunge_core::time::Duration;
 
 /// The logo's background navy, used for the header bar in both themes.
@@ -38,6 +39,38 @@ pub fn status_color(state: &SessionState, dark: bool) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+/// An account tag's color, tuned per theme: light on dark, deep on light.
+/// Always shown with the tag's name, so color is never the only signal.
+pub fn tag_color(tag: Tag, dark: bool) -> Color32 {
+    let (on_dark, on_light) = match tag {
+        Tag::Production => ((248, 113, 113), (185, 28, 28)),
+        Tag::Staging => ((251, 146, 60), (194, 65, 12)),
+        Tag::Development => ((96, 165, 250), (29, 78, 216)),
+        Tag::Test => ((192, 132, 252), (126, 34, 206)),
+        Tag::Sandbox => ((45, 212, 191), (15, 118, 110)),
+    };
+    let (r, g, b) = if dark { on_dark } else { on_light };
+    Color32::from_rgb(r, g, b)
+}
+
+/// A tagged row's background: the panel color tinted toward the tag, light
+/// enough that the row's text keeps its contrast. It replaces the stripe.
+pub fn tag_row_fill(tag: Tag, visuals: &Visuals) -> Color32 {
+    let strength = if visuals.dark_mode { 0.24 } else { 0.14 };
+    visuals
+        .panel_fill
+        .lerp_to_gamma(tag_color(tag, visuals.dark_mode), strength)
+}
+
+/// Text on a solid tag-colored badge.
+pub fn tag_badge_text(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgb(28, 25, 23)
+    } else {
+        Color32::WHITE
+    }
+}
+
 pub fn success_color(dark: bool) -> Color32 {
     status_color(
         &SessionState::Live {
@@ -54,6 +87,18 @@ pub fn error_color(dark: bool) -> Color32 {
         },
         dark,
     )
+}
+
+/// A path the way people write it: `~/…` under the home folder, except on
+/// Windows, where `~` means little to most people.
+pub fn display_path(path: &std::path::Path) -> String {
+    if !cfg!(windows)
+        && let Some(home) = std::env::home_dir()
+        && let Ok(rest) = path.strip_prefix(&home)
+    {
+        return format!("~/{}", rest.display());
+    }
+    path.display().to_string()
 }
 
 /// Compact duration: "2d 4h", "7h 12m", "12m", "under a minute".
