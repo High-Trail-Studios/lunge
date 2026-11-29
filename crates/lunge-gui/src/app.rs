@@ -1,7 +1,8 @@
 //! The main window: a sidebar of providers (AWS for now) listing SSO
 //! sessions and access-key profiles, and a detail pane for the selection.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -12,12 +13,14 @@ use lunge_core::config::{self, AccessKeyProfile, ConfigIssue, KeySource};
 use lunge_core::login::{AwsCli, LoginError, LoginProcess};
 use lunge_core::profiles::{self, Shell};
 use lunge_core::regions;
+use lunge_core::settings::{self, Settings, Tag};
 use lunge_core::time::OffsetDateTime;
 use lunge_core::{Inventory, SessionEntry};
 
 use crate::add_session::{self, AddSessionForm};
 use crate::create_dialog::{self, CreateProfileDialog};
 use crate::rename_dialog::{self, RenameDialog};
+use crate::session_settings::{self, SessionSettingsDialog};
 use crate::style;
 use crate::theme::{self, Theme};
 
@@ -94,6 +97,13 @@ pub struct LungeApp {
     add_session: AddSessionForm,
     show_cli: bool,
     logo: egui::TextureHandle,
+    /// Lunge's own per-session settings (default region, account tags),
+    /// from its settings file, not the AWS config. `Err` when the file
+    /// can't be read; it's then read-only until fixed.
+    settings: Result<Settings, String>,
+    settings_path: Option<PathBuf>,
+    /// The open Session settings dialog.
+    session_settings: Option<SessionSettingsDialog>,
 }
 
 struct RegionUpdate {
@@ -153,6 +163,13 @@ enum Action {
         session: String,
         text: String,
     },
+    OpenSessionSettings(String),
+    /// Tag an account (or clear its tag), in Lunge's settings file.
+    SetAccountTag {
+        session: String,
+        account_id: String,
+        tag: Option<Tag>,
+    },
 }
 
 /// What the detail pane needs to draw the Add SSO session form.
@@ -191,13 +208,27 @@ impl LungeApp {
             add_session: AddSessionForm::default(),
             show_cli: prefs.show_cli,
             logo: load_logo(ctx),
+            settings: Ok(Settings::default()),
+            settings_path: settings::default_path(),
+            session_settings: None,
         };
+        app.settings = app.load_settings();
         app.selection = app.fallback_selection();
         app
     }
 
+    fn load_settings(&self) -> Result<Settings, String> {
+        let path = self
+            .settings_path
+            .as_ref()
+            .ok_or_else(|| settings::SettingsError::NoPath.to_string())?;
+        settings::load(path).map_err(|e| e.to_string())
+    }
+
     fn reload(&mut self) {
         self.inventory = load();
+        // Cheap (one small file), and picks up edits from another window.
+        self.settings = self.load_settings();
         self.loaded_at = Instant::now();
         if !self.selection_exists() {
             self.selection = self.fallback_selection();
@@ -369,6 +400,12 @@ impl LungeApp {
                 else {
                     return;
                 };
+                let default_region = self
+                    .settings
+                    .as_ref()
+                    .ok()
+                    .and_then(|s| s.default_region(&session))
+                    .map(String::from);
                 let dialog = CreateProfileDialog::new(
                     self.cli.clone(),
                     inventory.config_path.clone(),
@@ -377,7 +414,8 @@ impl LungeApp {
                     account_id,
                     account_name,
                     role_name,
-                );
+                )
+                .with_default_region(default_region);
                 self.create = Some((session, dialog));
             }
             Action::RefreshAccounts(session) => {
@@ -391,6 +429,66 @@ impl LungeApp {
             Action::Copied { session, text } => {
                 let notice = Notice::Info(format!("Copied {} to the clipboard.", text.trim_end()));
                 self.notices.insert(session, notice);
+            }
+            Action::OpenSessionSettings(session) => {
+                let Ok(inventory) = &self.inventory else {
+                    return;
+                };
+                if let Some(entry) = inventory
+                    .sessions
+                    .iter()
+                    .find(|e| e.session.name == session)
+                {
+                    self.session_settings = Some(SessionSettingsDialog::new(
+                        self.settings_path.clone(),
+                        &self.settings,
+                        &entry.session,
+                    ));
+                }
+            }
+            Action::SetAccountTag {
+                session,
+                account_id,
+                tag,
+            } => self.set_account_tag(session, account_id, tag),
+        }
+    }
+
+    /// Saves a tag in Lunge's own settings file; the AWS config isn't
+    /// touched. Re-reads the file first, and won't overwrite one it can't
+    /// read (see `lunge_core::settings::update`).
+    fn set_account_tag(&mut self, session: String, account_id: String, tag: Option<Tag>) {
+        let Some(path) = &self.settings_path else {
+            return;
+        };
+        let notice = match settings::update(path, |s| s.set_account_tag(&session, &account_id, tag))
+        {
+            Ok(saved) => {
+                self.settings = Ok(saved);
+                match tag {
+                    Some(tag) => Notice::Info(format!("Tagged account {account_id} as {tag}.")),
+                    None => Notice::Info(format!("Removed account {account_id}'s tag.")),
+                }
+            }
+            Err(e) => {
+                // Show what's actually on disk, which may be why it failed.
+                self.settings = self.load_settings();
+                Notice::Failure(e.to_string())
+            }
+        };
+        self.notices.insert(session, notice);
+    }
+
+    fn show_session_settings_dialog(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.session_settings else {
+            return;
+        };
+        match dialog.show(ctx) {
+            session_settings::Outcome::Open => {}
+            session_settings::Outcome::Cancelled => self.session_settings = None,
+            session_settings::Outcome::Saved(saved) => {
+                self.settings = Ok(saved);
+                self.session_settings = None;
             }
         }
     }
@@ -584,6 +682,7 @@ impl eframe::App for LungeApp {
         self.ensure_accounts(ui.ctx());
         self.show_rename_dialog(ui.ctx());
         self.show_create_dialog(ui.ctx());
+        self.show_session_settings_dialog(ui.ctx());
 
         let ctx = ui.ctx();
         if self.login.is_some() || self.region_update.is_some() {
@@ -821,6 +920,7 @@ impl LungeApp {
             add_session,
             show_cli,
             cli,
+            settings,
             ..
         } = self;
         let pane = AddSessionPane {
@@ -867,6 +967,10 @@ impl LungeApp {
                     filter: account_filter,
                     sort: account_sort,
                     region_update: region_update.as_ref().map(|u| u.profile.as_str()),
+                    settings: match settings {
+                        Ok(s) => Ok(s.session(&entry.session.name)),
+                        Err(e) => Err(e.as_str()),
+                    },
                 }
                 .show(ui)
             }
@@ -974,6 +1078,9 @@ struct SessionDetail<'a> {
     sort: &'a mut (SortColumn, bool),
     /// The profile whose region is being written, if any (in any session).
     region_update: Option<&'a str>,
+    /// This session's entry in Lunge's settings file (`None`: nothing set),
+    /// or why that file can't be read.
+    settings: Result<Option<&'a settings::SessionSettings>, &'a str>,
 }
 
 /// Show the account filter once a list is longer than this.
@@ -989,6 +1096,9 @@ impl SessionDetail<'_> {
             status_badge(ui, &self.entry.state);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 action = self.login_button(ui);
+                if self.settings_button(ui) {
+                    action = Some(Action::OpenSessionSettings(session.name.clone()));
+                }
             });
         });
         ui.label(RichText::new(format!("{}  ·  {}", session.start_url, session.region)).weak());
@@ -1065,7 +1175,7 @@ impl SessionDetail<'_> {
         if filterable {
             ui.add(
                 egui::TextEdit::singleline(self.filter)
-                    .hint_text("Filter by account, ID, role, profile, or region")
+                    .hint_text("Filter by account, ID, role, profile, region, or tag")
                     .desired_width(f32::INFINITY),
             );
             ui.add_space(4.0);
@@ -1077,9 +1187,17 @@ impl SessionDetail<'_> {
             String::new()
         };
         accounts::sort_rows(&mut rows, self.sort.0, self.sort.1);
+        let no_tags = BTreeMap::new();
+        let no_exclusions = BTreeSet::new();
+        let (tags, excluded_regions) = match self.settings {
+            Ok(Some(s)) => (&s.account_tags, &s.excluded_regions),
+            _ => (&no_tags, &no_exclusions),
+        };
+        let tag_of =
+            |row: &AccountRow| row.account_id.as_ref().and_then(|id| tags.get(id).copied());
         let visible: Vec<&AccountRow> = rows
             .iter()
-            .filter(|r| filter.is_empty() || row_matches(r, &filter))
+            .filter(|r| filter.is_empty() || row_matches(r, tag_of(r), &filter))
             .collect();
         if visible.is_empty() {
             ui.label(
@@ -1095,6 +1213,9 @@ impl SessionDetail<'_> {
             have_listing: listed.is_some(),
             region_update: self.region_update,
             shell: Shell::current(),
+            tags,
+            tags_error: self.settings.err(),
+            excluded_regions,
         };
         let click = table.show(ui, &session.name, self.sort);
         let session = session.name.clone();
@@ -1120,9 +1241,34 @@ impl SessionDetail<'_> {
             Some((_, RowClick::Copied(text))) => {
                 action = Some(Action::Copied { session, text });
             }
+            Some((row, RowClick::Tag(tag))) => {
+                if let Some(account_id) = row.account_id.clone() {
+                    action = Some(Action::SetAccountTag {
+                        session,
+                        account_id,
+                        tag,
+                    });
+                }
+            }
             None => {}
         }
         action
+    }
+
+    /// Opens Lunge's own options for this session. Returns whether clicked.
+    fn settings_button(&self, ui: &mut Ui) -> bool {
+        let default_region = match self.settings {
+            Ok(Some(s)) => s.default_region.as_deref(),
+            _ => None,
+        };
+        let hover = match default_region {
+            Some(region) => {
+                format!("Lunge's options for this session. New profiles get region {region}.")
+            }
+            None => "Lunge's options for this session, such as the default region for new profiles"
+                .into(),
+        };
+        ui.button("Settings").on_hover_text(hover).clicked()
     }
 
     fn login_button(&self, ui: &mut Ui) -> Option<Action> {
@@ -1233,13 +1379,15 @@ fn pencil_button(ui: &mut Ui, label: &str) -> egui::Response {
     response
 }
 
-fn row_matches(row: &AccountRow, filter: &str) -> bool {
+fn row_matches(row: &AccountRow, tag: Option<Tag>, filter: &str) -> bool {
     [
         row.profile.as_ref().map(|p| p.name.as_str()),
         row.account_name.as_deref(),
         row.account_id.as_deref(),
         row.role_name.as_deref(),
         row.profile.as_ref().and_then(|p| p.region.as_deref()),
+        tag.map(Tag::label),
+        tag.map(Tag::short),
     ]
     .into_iter()
     .flatten()
@@ -1249,8 +1397,13 @@ fn row_matches(row: &AccountRow, filter: &str) -> bool {
 enum RowClick {
     Rename(String),
     Name,
-    SetRegion { profile: String, region: String },
+    SetRegion {
+        profile: String,
+        region: String,
+    },
     Copied(String),
+    /// Tag the row's account, or clear its tag (`None`).
+    Tag(Option<Tag>),
 }
 
 /// The account list as a sortable table: one row per account role, with
@@ -1261,9 +1414,19 @@ struct AccountTable<'a> {
     /// The profile whose region is being written, if any.
     region_update: Option<&'a str>,
     shell: Shell,
+    /// This session's account tags, by account ID.
+    tags: &'a BTreeMap<String, Tag>,
+    /// Why tags can't be changed (Lunge's settings file is unreadable).
+    tags_error: Option<&'a str>,
+    /// Regions left out of the Region dropdowns (from Session settings).
+    excluded_regions: &'a BTreeSet<String>,
 }
 
 impl<'a> AccountTable<'a> {
+    fn tag(&self, row: &AccountRow) -> Option<Tag> {
+        self.tags.get(row.account_id.as_ref()?).copied()
+    }
+
     fn show(
         &self,
         ui: &mut Ui,
@@ -1271,17 +1434,32 @@ impl<'a> AccountTable<'a> {
         sort: &mut (SortColumn, bool),
     ) -> Option<(&'a AccountRow, RowClick)> {
         let mut click = None;
+        // Row backgrounds, header first: a tagged row is tinted with its
+        // tag's color; the rest alternate with a stripe.
+        let visuals = ui.visuals();
+        let stripe = style::table_stripe(visuals.dark_mode);
+        let fills: Vec<Option<Color32>> = std::iter::once(None)
+            .chain(
+                self.rows
+                    .iter()
+                    .enumerate()
+                    .map(|(i, row)| match self.tag(row) {
+                        Some(tag) => Some(style::tag_row_fill(tag, visuals)),
+                        None => (i % 2 == 0).then_some(stripe),
+                    }),
+            )
+            .collect();
         // Scrolls sideways when the window is too narrow for every column.
         egui::ScrollArea::horizontal()
             .id_salt(("account-table", session))
             .show(ui, |ui| {
-                ui.visuals_mut().faint_bg_color = style::table_stripe(ui.visuals().dark_mode);
                 egui::Grid::new(("accounts", session))
-                    .num_columns(7)
-                    .striped(true)
+                    .num_columns(8)
+                    .with_row_color(move |row, _| fills.get(row).copied().flatten())
                     .spacing([16.0, 6.0])
                     .min_row_height(30.0)
                     .show(ui, |ui| {
+                        header_label(ui, "Tag");
                         sort_header(ui, "Account ID", SortColumn::AccountId, sort);
                         sort_header(ui, "Account name", SortColumn::AccountName, sort);
                         sort_header(ui, "Role", SortColumn::Role, sort);
@@ -1305,6 +1483,32 @@ impl<'a> AccountTable<'a> {
     fn row(&self, ui: &mut Ui, row: &AccountRow) -> Option<RowClick> {
         let mut click = None;
         let token_only = row.account_id.is_none() && row.role_name.is_none();
+        // The tag column: the badge, or a quiet "+ Tag"; either opens the
+        // tag menu. Tags belong to accounts, so rows without an ID get none.
+        if row.account_id.is_some() {
+            let tag = self.tag(row);
+            let control = match tag {
+                Some(tag) => tag_badge(ui, tag).on_hover_text(format!(
+                    "{tag} account; all its roles share this tag. Click to change it."
+                )),
+                None => ui
+                    .add(
+                        egui::Button::new(RichText::new("+ Tag").small().weak())
+                            .frame(false)
+                            .small(),
+                    )
+                    .on_hover_text(
+                        "Tag this account Production, Staging, Development, Test, or Sandbox",
+                    ),
+            };
+            egui::Popup::menu(&control).show(|ui| {
+                if let Some(choice) = tag_menu(ui, tag, self.tags_error) {
+                    click = Some(RowClick::Tag(choice));
+                }
+            });
+        } else {
+            ui.label("");
+        }
 
         ui.horizontal(|ui| {
             ui.label(row.account_id.as_deref().unwrap_or(""));
@@ -1390,7 +1594,12 @@ impl<'a> AccountTable<'a> {
                 .width(110.0)
                 .height(320.0)
                 .show_ui(ui, |ui| {
-                    for region in regions::REGIONS {
+                    // Excluded regions are left out, unless it's the
+                    // profile's own region, so the list still shows it.
+                    let offered = regions::REGIONS.iter().filter(|r| {
+                        current == Some(r.code) || !self.excluded_regions.contains(r.code)
+                    });
+                    for region in offered {
                         let label = format!("{}   {}", region.code, region.name);
                         if ui
                             .selectable_label(current == Some(region.code), label)
@@ -1412,6 +1621,63 @@ impl<'a> AccountTable<'a> {
         });
         picked
     }
+}
+
+/// An account's tag as a solid colored badge with its short name.
+fn tag_badge(ui: &mut Ui, tag: Tag) -> egui::Response {
+    let dark = ui.visuals().dark_mode;
+    let text = RichText::new(tag.short())
+        .small()
+        .strong()
+        .color(style::tag_badge_text(dark));
+    ui.add(
+        egui::Button::new(text)
+            .fill(style::tag_color(tag, dark))
+            .stroke(egui::Stroke::NONE)
+            .corner_radius(8.0)
+            .small(),
+    )
+}
+
+/// The menu for tagging an account: each tag with its color, then Remove.
+/// Returns the choice (`Some(None)` removes the tag), or nothing.
+fn tag_menu(ui: &mut Ui, current: Option<Tag>, error: Option<&str>) -> Option<Option<Tag>> {
+    let dark = ui.visuals().dark_mode;
+    if let Some(error) = error {
+        ui.set_max_width(340.0);
+        ui.colored_label(
+            style::error_color(dark),
+            format!("Can't change tags: {error}"),
+        );
+        return None;
+    }
+    let mut choice = None;
+    ui.label(RichText::new("Tag this account").small().weak());
+    for tag in Tag::ALL {
+        let picked = ui
+            .horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(rect.center(), 5.0, style::tag_color(tag, dark));
+                ui.selectable_label(current == Some(tag), tag.label())
+                    .clicked()
+            })
+            .inner;
+        if picked && current != Some(tag) {
+            choice = Some(Some(tag));
+        }
+    }
+    ui.separator();
+    if ui
+        .add_enabled(current.is_some(), egui::Button::new("Remove tag"))
+        .clicked()
+    {
+        choice = Some(None);
+    }
+    if choice.is_some() {
+        ui.close();
+    }
+    choice
 }
 
 fn header_label(ui: &mut Ui, text: &str) {

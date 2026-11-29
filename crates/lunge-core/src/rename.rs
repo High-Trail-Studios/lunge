@@ -288,7 +288,7 @@ impl RenamePlan {
 
 /// `canonicalize` on Windows returns `\\?\C:\...`; drop the `\\?\` from
 /// drive paths so the preview shows the path the way people know it.
-fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+pub(crate) fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};
@@ -305,7 +305,7 @@ fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
 /// Moves `temp` over `target`. On Windows this fails with "access denied"
 /// while another program (often antivirus or the search indexer) has the
 /// file open, usually only for a moment, so retry briefly before giving up.
-fn replace(temp: &Path, target: &Path) -> io::Result<()> {
+pub(crate) fn replace(temp: &Path, target: &Path) -> io::Result<()> {
     const ATTEMPTS: u32 = 5;
     let mut attempt = 1;
     loop {

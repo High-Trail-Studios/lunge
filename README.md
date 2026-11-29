@@ -54,6 +54,26 @@ listed, or if AWS has none for it.
 A filter appears for long lists. Profiles whose account role AWS no longer
 lists are marked "not listed".
 
+**Tag accounts by environment.** Click **+ Tag** in the table's first
+column to tag an account **Production**, **Staging**, **Development**,
+**Test**, or **Sandbox**. Its rows (every role in that account) take the
+tag's color, and the column shows the tag's name, so color is never the only
+signal. Click the tag to change or remove it; typing "prod" in the filter
+finds tagged rows. The five tags and their colors are fixed, tuned for the
+light and dark themes; there's no color picker or custom tags.
+
+**Settings** (next to Log in) holds Lunge's own options for the session:
+
+- **Default region for new profiles.** **Name** fills it in instead of the
+  session's SSO region, which is where IAM Identity Center lives and often
+  not where your workloads run. Existing profiles keep their region.
+- **Excluded regions.** Pick regions you never use from the dropdown; each
+  one appears in a list with an × to bring it back. Excluded regions
+  disappear from this session's Region dropdowns, which shortens a list of
+  30-odd regions to the ones you actually use. A profile already set to an
+  excluded region still shows it. Your default region can't be excluded.
+  The **Name** dialog's region is a text box, so it isn't filtered.
+
 The status bar shows when Lunge last re-read your files and has zoom presets
 (100% to 200%; Ctrl + / Ctrl - / Ctrl 0 work too), which help on high-DPI
 screens running at 1x scaling.
@@ -111,11 +131,29 @@ file changed since the preview, or if your config file contains access keys
 (so it never copies secrets). Scripts or `AWS_PROFILE` settings using the old
 name need updating by hand.
 
-**Lunge's own file** is its display preferences (zoom, theme, whether
-the CLI drawer is open, and window size; nothing from your AWS files): `~/.local/share/lunge/app.ron` on
-Linux, `~/Library/Application Support/lunge/app.ron` on macOS. Uninstalling
-the package doesn't remove per-user files, so delete that folder to remove
-every trace of Lunge.
+**Lunge's own files** are separate from your AWS files, and neither holds
+credentials:
+
+- **Display preferences** (zoom, theme, whether the CLI drawer is open,
+  and window size; nothing from your AWS files), saved by the window
+  toolkit: `~/.local/share/lunge/app.ron` on Linux,
+  `~/Library/Application Support/lunge/app.ron` on macOS,
+  `%APPDATA%\lunge\data\app.ron` on Windows.
+- **Session settings** (each session's default region for new profiles,
+  excluded regions, and your account tags), keyed by session name and
+  account ID:
+  `~/.config/lunge/settings.json` on Linux (or under `$XDG_CONFIG_HOME`),
+  `~/Library/Application Support/lunge/settings.json` on macOS,
+  `%APPDATA%\lunge\config\settings.json` on Windows. It's plain JSON, so
+  you can keep it in a dotfiles repo (a symlinked file is written through,
+  not replaced). Lunge re-reads it before every change, and if it can't
+  read the file (a typo from a hand edit, or a newer Lunge's format), it
+  shows why and changes nothing until it's fixed, rather than overwriting
+  it. Settings for a session you've removed from your AWS config stay in
+  the file, harmlessly, until you delete them.
+
+Uninstalling the package doesn't remove per-user files, so delete those
+`lunge` folders to remove every trace of Lunge.
 
 ## What Lunge is (and isn't)
 
