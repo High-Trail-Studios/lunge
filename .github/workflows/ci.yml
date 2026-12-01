@@ -21,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows minutes cost 2x Linux on private repos (macOS 10x).
+        # Standard runners are free on public repos. If the repo goes
+        # private, Windows minutes cost 2x Linux and macOS 10x.
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
