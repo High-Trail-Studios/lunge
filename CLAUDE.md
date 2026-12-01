@@ -181,13 +181,18 @@ pixels, names, logos, icons, strings, or layout.
 - Before committing: `cargo fmt --all`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`.
-- Releasing: bump `version` under `[workspace.package]` in `Cargo.toml`,
-  run `cargo check` so `Cargo.lock` follows (CI uses `--locked`), commit,
-  and push to `main`. When CI passes for that commit, the Release workflow
-  builds the macOS binary and the Windows zip, takes CI's tested
-  `.deb`/`.rpm`, and publishes tag `vX.Y.Z` with all four plus
-  `SHA256SUMS`. Pushes without a version bump don't release (macOS minutes
-  are expensive on a private repo).
+- Releasing: bump the version in the PR itself, as its last commit once
+  it's ready to merge, not in a separate commit pushed to `main`. Change
+  `version` under `[workspace.package]` in `Cargo.toml` and the
+  `lunge-core` dependency's `version` beside it, run `cargo check` so
+  `Cargo.lock` follows (CI uses `--locked`), and commit as "Release
+  vX.Y.Z". Merging the PR is the push to `main`; when CI passes for it,
+  the Release workflow builds the macOS binary and the Windows zip, takes
+  CI's tested `.deb`/`.rpm`, and publishes tag `vX.Y.Z` with all four plus
+  `SHA256SUMS`. A merge without a version bump doesn't release: the bump
+  is the "ready for users" switch (once the apt/dnf repos exist, every
+  release lands on users' machines). To hold a change back, merge it
+  without a bump; it ships with the next PR that has one.
 - Work is tracked in Linear (project P-BRI-10); M0–M4 milestones, tickets
   from BRI-160 on.
 

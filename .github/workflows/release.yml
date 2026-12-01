@@ -5,8 +5,9 @@ name: Release
 # after CI has passed for that commit. Pushes that don't change the version
 # do nothing here.
 #
-# To release: bump the version in Cargo.toml, run `cargo check` so
-# Cargo.lock follows, commit, and push to main.
+# To release: in the PR, bump the version in Cargo.toml (the workspace
+# version and the lunge-core dependency), run `cargo check` so Cargo.lock
+# follows, and commit "Release vX.Y.Z". Merging the PR releases it.
 on:
   workflow_run:
     workflows: [CI]
