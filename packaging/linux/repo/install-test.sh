@@ -61,7 +61,7 @@ docker run --rm --network host -v "$site:/site:ro" \
     # fingerprint would; gpgcheck and repo_gpgcheck stay on.
     dnf install -y -q lunge
     got=$(rpm -q --qf "%{VERSION}-%{RELEASE}" lunge)
-    rpm -q --qf "%{RSAHEADER:pgpsig}\n" lunge
+    rpm -q --qf "%|DSAHEADER?{%{DSAHEADER:pgpsig}}:{%{RSAHEADER:pgpsig}}|\n" lunge
     remove() { dnf remove -y -q lunge; }
   elif command -v zypper >/dev/null; then
     swap /site/lunge/lunge.repo > /tmp/lunge.repo
