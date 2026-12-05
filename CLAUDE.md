@@ -188,81 +188,88 @@ pixels, names, logos, icons, strings, or layout.
   `Cargo.lock` follows (CI uses `--locked`), and commit as "Release
   vX.Y.Z". Merging the PR is the push to `main`; when CI passes for it,
   the Release workflow builds the macOS binary and the Windows zip, takes
-  CI's tested `.deb`/`.rpm`, and publishes tag `vX.Y.Z` with all four plus
-  `SHA256SUMS`. A merge without a version bump doesn't release: the bump
-  is the "ready for users" switch (once the apt/dnf repos exist, every
-  release lands on users' machines). To hold a change back, merge it
+  CI's tested `.deb`/`.rpm`, signs the `.rpm`, and publishes tag `vX.Y.Z`
+  with all four plus `SHA256SUMS`, then `publish-repo.yml` rebuilds and
+  uploads the apt/dnf repos. A merge without a version bump doesn't
+  release: the bump is the "ready for users" switch (every release lands
+  on users' machines through the repos). To hold a change back, merge it
   without a bump; it ships with the next PR that has one.
 - Work is tracked in Linear (project P-BRI-10); M0–M4 milestones, tickets
   from BRI-160 on.
 
-## Linux package repositories (BRI-191): planned, not built yet
+## Linux package repositories (BRI-191)
 
-Goal: `apt install lunge` / `dnf install lunge` from our own signed repos,
-so Linux users get updates with the rest of their system. Nothing below
-exists in code yet; keep this section matching what's actually built.
+Goal: `apt install lunge` / `dnf install lunge` / `zypper install lunge`
+from our own signed repos at `https://packages.hightrailstudios.com`, so
+Linux users get updates with the rest of their system. v0.6.1 is the first
+release published this way.
 
-Settled direction:
+Built (in this repo, `packaging/linux/repo/`):
 
-- **Hosting (owner decision 2026-11-22):** `packages.hightrailstudios.com`,
-  an org-wide package host with its own S3 bucket and its own CloudFront
-  distribution, separate from the `hightrailstudios.com` site (whose
-  `/lunge` page is Lunge's marketing/docs and links here). Private bucket,
-  origin access control, no S3 website endpoint, no CloudFront function.
-  Nothing bills by the hour. Keeping it apart means a site deploy
-  (`s3 sync --delete`) can never touch the repos, and the publish role can
-  be scoped to just this bucket and distribution.
-- **Layout:** each tool owns a prefix: `/lunge/deb/` (apt, suite
-  `stable`), `/lunge/rpm/` (rpm-md), and the public key under `/keys/`.
-  Lunge's publish job only ever writes under `/lunge/`, so a future tool's
-  repo can't be clobbered by Lunge's stateless rebuild.
-- **The repo is a build artifact.** A stateless script regenerates the
-  whole apt and rpm trees from the `.deb`/`.rpm` assets on GitHub Releases
-  (`apt-ftparchive` + `createrepo_c`, no aptly/reprepro database). If the
-  bucket is lost, rerun the workflow. No bucket versioning needed for the
-  same reason.
-- **Infra lives outside this repo:** the bucket, distribution, certificate
-  and DNS go in `terraform-environments` (the `hightrail-prod` account;
-  the Route 53 zone is in `common`). Chronkeeper's
-  `infrastructure/modules/static_site` already builds exactly this shape
-  (private bucket + OAC + ACM + CloudFront + alias records); the package
-  host would be its second user, so promote it to a shared module rather
-  than copy it.
-- **Publishing from CI:** GitHub OIDC (provider in
-  `terraform-environments/modules/core/global`) to an IAM role that trusts
-  only this repo's `main` branch / release environment, allowed to list
-  the bucket, put/get/delete under `lunge/*`, and
-  `cloudfront:CreateInvalidation` on that one distribution. No long-lived
-  AWS keys in GitHub.
-- **Upload order:** packages (`pool/`, `Packages/`) first, signed metadata
-  (`InRelease`, `Release.gpg`, `repomd.xml(.asc)`) last, then invalidate
-  only the metadata paths. Clients must never see metadata that points at a
-  file not uploaded yet. Package files are immutable (long cache); metadata
-  gets a short TTL. Don't delete old package versions in the same publish.
-- **Signing:** one OpenPGP key for both repos. Primary key stays offline
-  with the owner; CI holds only a signing subkey with an expiry, in a
-  GitHub environment secret. apt verifies signed `InRelease`; for RPM, both
-  the packages (`rpmsign`, so `gpgcheck=1`) and `repomd.xml`
-  (`repo_gpgcheck=1`). Sign the `.rpm` before the GitHub Release is
-  created so the release asset, `SHA256SUMS`, and the repo all carry the
-  same file. Use SHA-256 digests (Fedora's rpm rejects SHA-1). The key's
-  fingerprint is published on the website and in the README, not only next
-  to the key.
+- `sign-rpms.sh` signs the `.rpm` (SHA-256 digest) in Release's `publish`
+  job, before the GitHub Release exists, so the release asset,
+  `SHA256SUMS`, and the repo all carry the same file. Never re-sign: rpmsign
+  embeds a timestamp. The `.deb` isn't signed itself; the signed `InRelease`
+  covers it.
+- `fetch-releases.sh` + `build-repo.sh`: the repo is a build artifact,
+  regenerated statelessly from the `.deb`/`.rpm` assets of every release
+  from `FIRST_SIGNED_VERSION` (0.6.1) on, checked against `SHA256SUMS`.
+  Earlier releases stay out: their unsigned `.rpm` would fail `gpgcheck=1`.
+  apt: `apt-ftparchive`, suite `stable`, `Release` lists SHA-256 only with
+  `Acquire-By-Hash: yes` (apt fetches by-hash with the strongest listed
+  hash, so listing more would bypass `by-hash/SHA256/`). rpm-md:
+  `createrepo_c` (SHA-256, gzip, hash-named metadata) plus
+  `repomd.xml.asc`. Also writes the client config, `lunge.sources` (deb822,
+  `Signed-By: /usr/share/keyrings/hightrail-packages.asc`) and `lunge.repo`
+  (`gpgcheck=1`, `repo_gpgcheck=1`; zypper reads it too). Never `apt-key`
+  or `trusted.gpg.d`.
+- `install-test.sh` serves the tree on 127.0.0.1 and installs from it on a
+  clean container with every signature check on. CI's `repo-test-linux`
+  does this on every change with `test-key.sh`'s throwaway key (offline
+  primary + signing subkey, like the real one) on Ubuntu 22.04, Debian 13,
+  Fedora, and openSUSE Leap 16; `publish-repo.yml` repeats it with the real
+  key before uploading. Tested 2026-12-05: RSA 4096 and Ed25519 both
+  install on all four, and tampered `InRelease`/`repomd.xml` are refused.
+- `publish.sh` uploads in order: packages, then hash-named indexes
+  (immutable, `max-age` a year), then plain `Packages`, then signed
+  metadata (5 minutes), then client config; then invalidates only those
+  short-lived paths and waits. It never deletes, so a client holding the
+  previous metadata can finish; old files stay.
+- `.github/workflows/publish-repo.yml` runs after each release
+  (`release.yml` calls it) or by hand to rebuild from scratch, in the
+  `release` GitHub environment (main only): secret `PACKAGES_SIGNING_KEY`
+  (armored `--export-secret-subkeys` of the signing subkey, no passphrase),
+  variables `PACKAGES_SIGNING_FINGERPRINT` (the subkey's),
+  `PACKAGES_ROLE_ARN`, `PACKAGES_REGION`, `PACKAGES_BUCKET`,
+  `PACKAGES_DISTRIBUTION_ID`. `import-key.sh` warns 30 days before the
+  subkey expires.
+
+Infra (`terraform-environments/accounts/hightrail-prod/lunge_repo`, written,
+not applied): the org-wide host, separate from the website's bucket so a
+site deploy can never touch the repos. `terraform-aws-static-website`
+(private bucket, OAC, CloudFront, no function, no versioning,
+`force_destroy` since contents are rebuildable); the ACM certificate and
+DNS records are made in that root because the zone is in the `common`
+account (second provider) and the module only does same-account Route 53.
+Caching follows each object's `Cache-Control` (managed CachingOptimized).
+Role `lunge-package-publish`: GitHub OIDC, trusts only
+`repo:High-Trail-Studios/lunge:environment:release`; `s3:ListBucket`
+limited to `lunge/`, `s3:PutObject` on `lunge/*`, invalidations on that
+distribution; no delete, no get. Each tool owns a prefix (`/lunge/deb/`,
+`/lunge/rpm/`); the public key is `/keys/hightrail-packages.asc`, uploaded
+by the owner, never CI.
+
 - **Key expiry is an outage.** When the subkey expires, every user's
   `apt update`/`dnf` fails until they fetch the new public key. Track the
   expiry date and rotate well ahead of it.
-- **apt client config:** a deb822 `.sources` file with `Signed-By:` pointing
-  at a keyring in `/usr/share/keyrings/`. Never `apt-key`, never a key in
-  `trusted.gpg.d` (that trusts our key for every repo on the machine).
-- **Test before publishing:** CI builds the repo into a temp dir, serves it
-  locally, and installs from it with signature checks on clean Ubuntu and
-  Fedora containers, like the existing package smoke tests.
+- The key's fingerprint is published on the website and in the README, not
+  only next to the key.
 
-Open decisions (owner): key algorithm (RSA 4096 for widest rpm
-compatibility vs. Ed25519); whether the key is a High Trail org key or
-Lunge-only; whether the `.deb`/`.rpm` themselves install the repo config
-and keyring (the "download once, then updates arrive" pattern, which also
-rotates the key for users automatically).
+Open decisions (owner): key algorithm (RSA 4096 or Ed25519; both pass the
+install tests); whether the key is a High Trail org key (the file name
+assumes so) or Lunge-only; whether the `.deb`/`.rpm` themselves install
+the repo config and keyring (the "download once, then updates arrive"
+pattern, which also rotates the key for users automatically).
 
 Flatpak (BRI-189) is not part of this. Self-hosting an OSTree repo on S3
 is possible but fiddly; Flathub is the usual route and gives the real

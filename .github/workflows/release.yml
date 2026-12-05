@@ -63,6 +63,8 @@ jobs:
   publish:
     needs: [plan, macos, windows]
     runs-on: ubuntu-24.04
+    # Holds the package signing subkey; only the main branch may use it.
+    environment: release
     permissions:
       contents: write # create the tag and the release
       actions: read # download the Linux packages from the CI run
@@ -93,6 +95,23 @@ jobs:
           name: lunge-windows-x86_64
           path: dist/windows
 
+      # Signed once, here, before the release exists, so the release asset,
+      # SHA256SUMS and the dnf repository all carry the same file. CI tested
+      # this package unsigned; publish-repo.yml installs the signed one from
+      # the repository before uploading it.
+      - name: Sign the .rpm
+        env:
+          SIGNING_KEY: ${{ vars.PACKAGES_SIGNING_FINGERPRINT }}
+          PACKAGES_SIGNING_KEY: ${{ secrets.PACKAGES_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends rpm >/dev/null
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          packaging/linux/repo/import-key.sh "$GNUPGHOME"
+          packaging/linux/repo/sign-rpms.sh dist/linux/generate-rpm/*.rpm
+          rm -rf "$GNUPGHOME"
+
       - name: Collect release assets
         run: |
           set -euo pipefail
@@ -112,9 +131,10 @@ jobs:
           {
             echo "## Install"
             echo
-            echo "- **Ubuntu 22.04+, Debian 12+, and derivatives:** \`sudo apt install ./lunge_${VERSION}-1_amd64.deb\`"
-            echo "- **Fedora, RHEL 10:** \`sudo dnf install ./lunge-${VERSION}-1.x86_64.rpm\`"
-            echo "- **openSUSE Leap 16, Tumbleweed:** \`sudo zypper install --allow-unsigned-rpm ./lunge-${VERSION}-1.x86_64.rpm\`"
+            echo "- **Linux, with updates:** add the signed apt or dnf/zypper repository at https://packages.hightrailstudios.com once (see the README's Install section), then \`sudo apt install lunge\`, \`sudo dnf install lunge\` or \`sudo zypper install lunge\`."
+            echo "- **Ubuntu 22.04+, Debian 12+, and derivatives (this file only):** \`sudo apt install ./lunge_${VERSION}-1_amd64.deb\`"
+            echo "- **Fedora, RHEL 10 (this file only):** \`sudo dnf install ./lunge-${VERSION}-1.x86_64.rpm\`"
+            echo "- **openSUSE Leap 16, Tumbleweed (this file only):** \`sudo rpm --import https://packages.hightrailstudios.com/keys/hightrail-packages.asc\`, then \`sudo zypper install ./lunge-${VERSION}-1.x86_64.rpm\`"
             echo "- Linux packages need glibc 2.35 or newer."
             echo "- **macOS (Apple silicon and Intel):** unpack \`lunge-${VERSION}-macos-universal.tar.gz\` and follow \`README-macos.txt\` inside. This build is not yet signed or notarized."
             echo "- **Windows (x86_64):** unzip \`lunge-${VERSION}-windows-x86_64.zip\` and follow \`README-windows.txt\` inside. This build is not yet code-signed."
@@ -138,3 +158,14 @@ jobs:
             --title "Lunge v$VERSION" \
             --notes-file notes.md \
             "${flags[@]}"
+
+  # Rebuilds and uploads the apt and dnf repositories, now that this
+  # release's assets exist.
+  packages:
+    needs: [plan, publish]
+    if: needs.plan.outputs.release == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/publish-repo.yml
+    secrets: inherit
