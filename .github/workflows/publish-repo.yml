@@ -1,0 +1,73 @@
+name: Publish package repositories
+
+# Rebuilds Lunge's signed apt and dnf repositories from the .deb/.rpm assets
+# of every GitHub Release since FIRST_SIGNED_VERSION, test-installs from them,
+# and uploads them to https://packages.hightrailstudios.com/lunge/.
+#
+# Runs after each release (called by release.yml), or by hand
+# (workflow_dispatch) to rebuild the host from scratch, e.g. if the bucket is
+# lost. Runs in the `release` environment, which holds the signing subkey
+# and the publish role's details (see terraform-environments,
+# accounts/hightrail-prod/lunge_repo) and only allows the main branch.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The first release whose .rpm is signed. Earlier ones stay on GitHub but
+  # out of the repositories (see fetch-releases.sh).
+  FIRST_SIGNED_VERSION: 0.6.1
+  BASE_URL: https://packages.hightrailstudios.com
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: release
+    concurrency:
+      group: publish-repo
+      cancel-in-progress: false
+    permissions:
+      contents: read # read release assets
+      id-token: write # assume the publish role through GitHub OIDC
+    env:
+      SIGNING_KEY: ${{ vars.PACKAGES_SIGNING_FINGERPRINT }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install repository tools
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            createrepo-c rpm >/dev/null
+      - name: Import the signing subkey
+        env:
+          PACKAGES_SIGNING_KEY: ${{ secrets.PACKAGES_SIGNING_KEY }}
+        run: |
+          packaging/linux/repo/import-key.sh "$RUNNER_TEMP/gnupg"
+          echo "GNUPGHOME=$RUNNER_TEMP/gnupg" >> "$GITHUB_ENV"
+      - run: packaging/linux/repo/fetch-releases.sh pkgs "$FIRST_SIGNED_VERSION"
+      - name: Build the repositories
+        run: |
+          set -euo pipefail
+          packaging/linux/repo/build-repo.sh pkgs site "$BASE_URL"
+          # For the install test only; the published key under /keys/ is
+          # uploaded by the owner, never by CI.
+          mkdir site/keys
+          gpg --armor --export "$SIGNING_KEY" > site/keys/hightrail-packages.asc
+          newest=$(for f in pkgs/*.deb; do dpkg-deb -f "$f" Version; done | sort -V | tail -1)
+          echo "VERSION=${newest%-*}" >> "$GITHUB_ENV"
+      - name: apt on Ubuntu 22.04
+        run: packaging/linux/repo/install-test.sh ubuntu:22.04 site "$BASE_URL" "$VERSION"
+      - name: dnf on Fedora 45
+        run: packaging/linux/repo/install-test.sh fedora:45 site "$BASE_URL" "$VERSION"
+      - name: zypper on openSUSE Leap 16
+        run: packaging/linux/repo/install-test.sh opensuse/leap:16.0 site "$BASE_URL" "$VERSION"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.PACKAGES_ROLE_ARN }}
+          aws-region: ${{ vars.PACKAGES_REGION }}
+      - run: packaging/linux/repo/publish.sh site "${{ vars.PACKAGES_BUCKET }}" "${{ vars.PACKAGES_DISTRIBUTION_ID }}"

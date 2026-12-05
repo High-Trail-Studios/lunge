@@ -124,3 +124,52 @@ jobs:
         run: packaging/linux/smoke-test.sh fedora:45 dist/generate-rpm/*.rpm
       - name: .rpm on openSUSE Leap 16
         run: packaging/linux/smoke-test.sh opensuse/leap:16.0 dist/generate-rpm/*.rpm
+
+  # Builds the apt and dnf repositories from this commit's packages, signed
+  # with a throwaway key shaped like the real one (offline primary, signing
+  # subkey only), serves them locally and installs from them with every
+  # signature check on. The real key never runs on pull requests; this proves
+  # the scripts, the signatures each distro accepts, and the client config.
+  repo-test-linux:
+    needs: package-linux
+    runs-on: ubuntu-24.04
+    env:
+      BASE_URL: https://packages.hightrailstudios.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-packages
+          path: dist
+      # createrepo_c builds the rpm-md metadata; rpm provides rpmsign.
+      # apt-ftparchive (apt-utils) and gpg are already on the runner.
+      - name: Install repository tools
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            createrepo-c rpm >/dev/null
+      - name: Make a throwaway signing key
+        run: |
+          set -euo pipefail
+          fpr=$(packaging/linux/repo/test-key.sh "$RUNNER_TEMP/gnupg")
+          echo "GNUPGHOME=$RUNNER_TEMP/gnupg" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY=$fpr" >> "$GITHUB_ENV"
+      - run: packaging/linux/repo/sign-rpms.sh dist/generate-rpm/*.rpm
+      - name: Build the repositories
+        run: |
+          set -euo pipefail
+          mkdir pkgs
+          cp dist/debian/*.deb dist/generate-rpm/*.rpm pkgs/
+          packaging/linux/repo/build-repo.sh pkgs site "$BASE_URL"
+          mkdir site/keys
+          gpg --armor --export "$SIGNING_KEY" > site/keys/hightrail-packages.asc
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: apt on Ubuntu 22.04
+        run: packaging/linux/repo/install-test.sh ubuntu:22.04 site "$BASE_URL" "$VERSION"
+      - name: apt on Debian 13
+        run: packaging/linux/repo/install-test.sh debian:13 site "$BASE_URL" "$VERSION"
+      - name: dnf on Fedora 45
+        run: packaging/linux/repo/install-test.sh fedora:45 site "$BASE_URL" "$VERSION"
+      - name: zypper on openSUSE Leap 16
+        run: packaging/linux/repo/install-test.sh opensuse/leap:16.0 site "$BASE_URL" "$VERSION"

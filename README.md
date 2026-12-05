@@ -222,13 +222,60 @@ Lunge creates no AWS resources and makes no billable AWS API calls.
 
 ## Install
 
+### Linux: from the package repository (gets updates)
+
+Add the signed repository once; after that Lunge updates with the rest of
+your system (`apt upgrade`, `dnf upgrade`, `zypper update`). Packages need
+glibc 2.35 or newer (see below for the distros that covers).
+
+**Ubuntu 22.04+, Debian 12+, and derivatives:**
+
+```sh
+sudo curl -fsSLo /usr/share/keyrings/hightrail-packages.asc https://packages.hightrailstudios.com/keys/hightrail-packages.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/lunge.sources https://packages.hightrailstudios.com/lunge/lunge.sources
+sudo apt update && sudo apt install lunge
+```
+
+The key is trusted for this one repository only (`Signed-By` in
+`lunge.sources`), not for every repository on the machine.
+
+**Fedora, RHEL 10:**
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/lunge.repo https://packages.hightrailstudios.com/lunge/lunge.repo
+sudo dnf install lunge
+```
+
+**openSUSE Leap 16, Tumbleweed:**
+
+```sh
+sudo zypper addrepo https://packages.hightrailstudios.com/lunge/lunge.repo
+sudo zypper install lunge
+```
+
+dnf and zypper ask you to trust the key the first time; check that the
+fingerprint they show matches the one below. On apt, compare with
+`gpg --show-keys /usr/share/keyrings/hightrail-packages.asc`.
+
+Signing key fingerprint: `TODO: add with the key, before the v0.6.1 release`
+
+To remove the repository, delete `/etc/apt/sources.list.d/lunge.sources` and
+`/usr/share/keyrings/hightrail-packages.asc` (apt), `/etc/yum.repos.d/lunge.repo`
+(dnf), or run `sudo zypper removerepo lunge`.
+
+The repository starts at v0.6.1, the first release with a signed `.rpm`.
+apt and dnf check every download against the signature, so a tampered
+package or index is refused.
+
+### Downloads
+
 Download the latest build from the repository's **Releases** page:
 
 | Platform | File | Install |
 |---|---|---|
 | Ubuntu 22.04+, Debian 12+, and derivatives (Mint, Pop!_OS, Zorin, elementary) | `lunge_<version>-1_amd64.deb` | `sudo apt install ./lunge_<version>-1_amd64.deb` |
 | Fedora, RHEL 10 | `lunge-<version>-1.x86_64.rpm` | `sudo dnf install ./lunge-<version>-1.x86_64.rpm` |
-| openSUSE Leap 16, Tumbleweed | `lunge-<version>-1.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./lunge-<version>-1.x86_64.rpm` |
+| openSUSE Leap 16, Tumbleweed | `lunge-<version>-1.x86_64.rpm` | `sudo rpm --import https://packages.hightrailstudios.com/keys/hightrail-packages.asc`, then `sudo zypper install ./lunge-<version>-1.x86_64.rpm` (v0.6.1+; older releases need `--allow-unsigned-rpm`) |
 | macOS (Apple silicon and Intel) | `lunge-<version>-macos-universal.tar.gz` | Unpack and follow `README-macos.txt` inside |
 | Windows 10/11 (x86_64) | `lunge-<version>-windows-x86_64.zip` | Unzip and follow `README-windows.txt` inside (portable, nothing installed) |
 
@@ -245,8 +292,11 @@ The Linux packages need glibc 2.35 or newer. CI installs and launches every
 build on Ubuntu 22.04 and 24.04, Debian 13, Fedora, and openSUSE Leap 16.
 Mint, Pop!_OS, Zorin, and elementary aren't tested directly; they're expected
 to work through their Ubuntu base. RHEL 10 is expected to work but isn't
-tested. RHEL/Rocky 9 and older (glibc 2.34) aren't supported. The packages
-aren't GPG-signed yet; signed apt and dnf repositories are planned.
+tested. RHEL/Rocky 9 and older (glibc 2.34) aren't supported. From v0.6.1
+the `.rpm` is GPG-signed; the `.deb` isn't signed itself (apt doesn't check
+`.deb` signatures), but the repository's signed index covers it. CI also
+builds the repositories for every change with a throwaway key and installs
+from them on Ubuntu 22.04, Debian 13, Fedora, and openSUSE Leap 16.
 
 Between releases, CI attaches `.deb`/`.rpm` packages to every push to `main`
 (workflow run artifacts), and the **Build macOS** and **Build Windows**
