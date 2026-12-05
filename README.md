@@ -257,7 +257,7 @@ dnf and zypper ask you to trust the key the first time; check that the
 fingerprint they show matches the one below. On apt, compare with
 `gpg --show-keys /usr/share/keyrings/hightrail-packages.asc`.
 
-Signing key fingerprint: `TODO: add with the key, before the v0.6.1 release`
+Signing key fingerprint: `BECBDBA52E300BE0E940A624A0A728A83C4CCB06`
 
 To remove the repository, delete `/etc/apt/sources.list.d/lunge.sources` and
 `/usr/share/keyrings/hightrail-packages.asc` (apt), `/etc/yum.repos.d/lunge.repo`
