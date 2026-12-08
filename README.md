@@ -32,6 +32,17 @@ CLI's questions (profile name, default region, and output format).
 Prefer the terminal? **Show CLI** opens a drawer with the `aws configure sso`
 command to copy, and shows exactly what Save will type into the CLI.
 
+**Add access key** (under Single accounts) creates a profile for an IAM
+user's long-term access key: a profile name, the access key ID, the secret
+access key (masked as you type), and a default region chosen from a list.
+Lunge refuses a name that's already used in either AWS file, then runs
+`aws configure --profile NAME` and types your answers into its prompts, so
+the AWS CLI writes the keys to `~/.aws/credentials` and the region to
+`~/.aws/config`. Lunge then reads both files back to check the profile
+landed. Temporary keys (starting `ASIA`) need a session token and aren't
+accepted. Long-term keys don't expire, so prefer an SSO session where you
+have the choice.
+
 **Every account you can use.** While a session is Live, Lunge asks AWS which
 accounts and roles it gives you and lists them all in a table under
 **Accounts**: account ID, account name, role, profile, region, and the shell
@@ -110,6 +121,15 @@ holds your credentials:
   never logged, saved, or put on a command line. (The AWS CLI's own
   `aws sso list-accounts` takes the token only on its command line, where
   other users can see it, or from a file on disk.)
+- **Exception: adding an access key.** The keys you type into **Add access
+  key** are in Lunge's memory until it hands them to `aws configure` through
+  a pipe (never its command line, where other users could see them, and
+  never a temporary file). The secret is masked on screen, and Lunge wipes
+  its copy, and the text field's undo history, once it's sent or when you
+  leave the form. That's best effort: Lunge can't reach copies the operating
+  system or the toolkit made along the way. The AWS CLI saves the keys in
+  its credentials file, in plain text, as it always does; Lunge keeps no
+  copy.
 - **Lunge never stores, encrypts, or persists credentials or tokens.** There
   is no Lunge vault, keychain entry, or config file holding secrets.
 - **One narrow exception: opening the console.** To build a console sign-in
@@ -118,7 +138,7 @@ holds your credentials:
   call. They are never written to disk, logged, or cached.
 
 If you uninstall Lunge, your AWS CLI setup is exactly as it was, apart from
-any profiles you chose to rename.
+any sessions and profiles you added or renamed through it.
 
 **Renaming a profile** (the **Rename** button on an account) is the one
 change Lunge makes to AWS files, because the AWS CLI has no rename command.
@@ -163,7 +183,8 @@ shares no code, name, or visual identity with it, and is not affiliated with
 it.
 
 **v1 is built around AWS SSO (IAM Identity Center).** Access-key profiles are
-listed, but Lunge can't sign in or open the console with them yet. SAML and
+listed and can be added, but Lunge can't sign in or open the console with
+them yet. SAML and
 role chaining aren't supported. Apart from renaming a profile, Lunge does not
 edit your AWS config or credentials itself: new sessions and profiles are
 written by the AWS CLI, which Lunge runs for you. It doesn't route
@@ -174,9 +195,13 @@ credentials to other tools or replace the AWS CLI; it requires it.
 - **Legacy SSO profiles aren't shown.** Profiles with `sso_start_url`
   directly in the profile (no `sso_session`) appear under "config issues".
   Run `aws configure sso` to move them to an `[sso-session]` block.
-- **Single accounts are listed only.** Access-key profiles (from
+- **Single accounts: list and add only.** Access-key profiles (from
   `~/.aws/credentials`, or keys placed in `~/.aws/config`) appear under Single
-  accounts; there's no sign-in or console action for them yet.
+  accounts, and **Add access key** creates new ones. There's no sign-in,
+  console action, key rotation, or editing for them yet, and no support for
+  temporary keys with a session token. Adding one relies on the order of
+  `aws configure`'s four prompts; if a future CLI changes them, Lunge's
+  check afterwards reports the mismatch.
 - **Adding a session works best with AWS CLI 2.34.22 or newer.** That's
   the first release where `aws configure set` can write `[sso-session]`
   blocks. With an older CLI on macOS or Linux, Lunge instead types your

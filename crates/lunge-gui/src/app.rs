@@ -17,6 +17,7 @@ use lunge_core::settings::{self, Settings, Tag};
 use lunge_core::time::OffsetDateTime;
 use lunge_core::{Inventory, SessionEntry};
 
+use crate::add_access_key::{self, AddAccessKeyForm};
 use crate::add_session::{self, AddSessionForm};
 use crate::create_dialog::{self, CreateProfileDialog};
 use crate::rename_dialog::{self, RenameDialog};
@@ -95,6 +96,8 @@ pub struct LungeApp {
     region_update: Option<RegionUpdate>,
     /// The Add SSO session form; kept while you look elsewhere.
     add_session: AddSessionForm,
+    /// The Add access key form. Its secret is wiped when you leave it.
+    add_access_key: AddAccessKeyForm,
     show_cli: bool,
     logo: egui::TextureHandle,
     /// Lunge's own per-session settings (default region, account tags),
@@ -124,6 +127,7 @@ enum Accounts {
 enum Selection {
     AddSession,
     Session(String),
+    AddAccessKey,
     AccessKeyProfile(String),
     Issues,
 }
@@ -206,6 +210,7 @@ impl LungeApp {
             account_sort: (SortColumn::Profile, false),
             region_update: None,
             add_session: AddSessionForm::default(),
+            add_access_key: AddAccessKeyForm::default(),
             show_cli: prefs.show_cli,
             logo: load_logo(ctx),
             settings: Ok(Settings::default()),
@@ -252,7 +257,7 @@ impl LungeApp {
             return self.selection == Selection::AddSession;
         };
         match &self.selection {
-            Selection::AddSession => true,
+            Selection::AddSession | Selection::AddAccessKey => true,
             Selection::Session(name) => inventory.sessions.iter().any(|e| e.session.name == *name),
             Selection::AccessKeyProfile(name) => inventory
                 .access_key_profiles
@@ -321,6 +326,15 @@ impl LungeApp {
         }
     }
 
+    /// When the Add access key form's CLI run finishes: show the new
+    /// profile.
+    fn poll_add_access_key(&mut self, ctx: &egui::Context) {
+        if let Some(name) = self.add_access_key.poll(ctx) {
+            self.reload();
+            self.selection = Selection::AccessKeyProfile(name);
+        }
+    }
+
     /// Starts listing the selected session's accounts if it's Live and
     /// hasn't been listed yet.
     fn ensure_accounts(&mut self, ctx: &egui::Context) {
@@ -369,6 +383,11 @@ impl LungeApp {
             Action::Select(selection) => {
                 if selection != self.selection {
                     self.account_filter.clear();
+                    if self.selection == Selection::AddAccessKey {
+                        // NO CREDENTIAL CUSTODY: don't keep a typed secret
+                        // around while you look elsewhere.
+                        self.add_access_key.clear_secret();
+                    }
                 }
                 self.selection = selection;
             }
@@ -616,6 +635,7 @@ impl eframe::App for LungeApp {
         self.poll_login();
         self.poll_accounts();
         self.poll_add_session();
+        self.poll_add_access_key(ui.ctx());
         self.poll_region_update();
         self.theme.update(ui.ctx());
         self.zoom = ui.ctx().zoom_factor();
@@ -779,9 +799,7 @@ impl LungeApp {
         }
 
         section_label(ui, "SINGLE ACCOUNTS");
-        if inventory.access_key_profiles.is_empty() {
-            ui.label(RichText::new("None found").weak().italics());
-        }
+        select(ui, Selection::AddAccessKey, None, "+  Add access key");
         for profile in &inventory.access_key_profiles {
             select(
                 ui,
@@ -918,6 +936,7 @@ impl LungeApp {
             account_sort,
             region_update,
             add_session,
+            add_access_key,
             show_cli,
             cli,
             settings,
@@ -973,6 +992,18 @@ impl LungeApp {
                     },
                 }
                 .show(ui)
+            }
+            Selection::AddAccessKey => {
+                add_access_key.show(
+                    ui,
+                    cli,
+                    &add_access_key::Target {
+                        config_path: inventory.config_path.clone(),
+                        credentials_path: inventory.credentials_path.clone(),
+                        taken: &inventory.profile_names,
+                    },
+                );
+                None
             }
             Selection::AccessKeyProfile(name) => {
                 let profile = inventory

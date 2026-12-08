@@ -10,9 +10,11 @@
 //! CLI owns all token persistence. This crate only *reads* the CLI's state
 //! (`~/.aws/config`, `~/.aws/sso/cache/`) and shells out to the CLI to act.
 //!
-//! The single exception is console federation: short-lived role credentials
-//! are held in memory only for the duration of the federation HTTP call and
-//! are never written to disk, logged, or cached.
+//! The exceptions, all in memory only and never written to disk, logged, or
+//! cached: console federation holds short-lived role credentials for the
+//! federation HTTP call; `accounts` holds a Live session's access token for
+//! the SSO portal requests; and `access_keys` holds the keys a user types
+//! until they're piped to `aws configure`, which saves them.
 //!
 //! Lunge's own settings (`settings`) are a separate JSON file in its config
 //! folder, never in `~/.aws`, and hold no credentials.
@@ -20,6 +22,7 @@
 //! Every code path that touches credential state must restate this invariant
 //! in a comment at the point of contact.
 
+pub mod access_keys;
 pub mod accounts;
 pub mod cache;
 pub mod config;
@@ -47,6 +50,9 @@ pub struct Inventory {
     pub cache_dir: PathBuf,
     pub sessions: Vec<SessionEntry>,
     pub access_key_profiles: Vec<AccessKeyProfile>,
+    /// Every profile name in use, in either file (see
+    /// [`config::all_profile_names`]); a new profile can't take one.
+    pub profile_names: Vec<String>,
     pub issues: Vec<ConfigIssue>,
 }
 
@@ -77,6 +83,7 @@ impl Inventory {
         now: OffsetDateTime,
     ) -> Result<Self, ConfigError> {
         let config = config::load(config_path, credentials_path)?;
+        let profile_names = config::all_profile_names(config_path, credentials_path)?;
         let sessions = config
             .sessions
             .into_iter()
@@ -91,6 +98,7 @@ impl Inventory {
             cache_dir: cache_dir.to_path_buf(),
             sessions,
             access_key_profiles: config.access_key_profiles,
+            profile_names,
             issues: config.issues,
         })
     }
