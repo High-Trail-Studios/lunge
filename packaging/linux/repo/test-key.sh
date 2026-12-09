@@ -6,8 +6,8 @@
 #
 #   SIGNING_KEY=$(packaging/linux/repo/test-key.sh GNUPGHOME)
 #
-# KEY_ALGO picks the algorithm (default rsa4096; try ed25519 to see whether
-# every supported distro accepts it). The key expires in a day.
+# KEY_ALGO picks the algorithm (default ed25519, like the real key; rsa4096
+# also works). The key expires in a day.
 set -euo pipefail
 
 if [ $# -ne 1 ]; then
@@ -15,7 +15,7 @@ if [ $# -ne 1 ]; then
   exit 2
 fi
 home=$1
-algo=${KEY_ALGO:-rsa4096}
+algo=${KEY_ALGO:-ed25519}
 [ ! -e "$home" ] || { echo "$home already exists" >&2; exit 1; }
 
 work=$(mktemp -d)
