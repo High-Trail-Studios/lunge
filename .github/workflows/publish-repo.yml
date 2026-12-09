@@ -19,7 +19,7 @@ permissions:
 env:
   # The first release whose .rpm is signed. Earlier ones stay on GitHub but
   # out of the repositories (see fetch-releases.sh).
-  FIRST_SIGNED_VERSION: 0.6.1
+  FIRST_SIGNED_VERSION: 0.7.0
   BASE_URL: https://packages.hightrailstudios.com
 
 jobs:

@@ -5,7 +5,7 @@
 # A repository that isn't signed correctly fails here, not on users' machines.
 #
 #   packaging/linux/repo/install-test.sh IMAGE SITE_DIR BASE_URL VERSION
-#   packaging/linux/repo/install-test.sh fedora:45 site https://packages.hightrailstudios.com 0.6.1
+#   packaging/linux/repo/install-test.sh fedora:45 site https://packages.hightrailstudios.com 0.7.0
 #
 # SITE_DIR is the host's root: lunge/ from build-repo.sh, plus
 # keys/hightrail-packages.asc. BASE_URL is the one build-repo.sh wrote into

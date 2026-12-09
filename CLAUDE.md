@@ -221,7 +221,7 @@ pixels, names, logos, icons, strings, or layout.
 
 Goal: `apt install lunge` / `dnf install lunge` / `zypper install lunge`
 from our own signed repos at `https://packages.hightrailstudios.com`, so
-Linux users get updates with the rest of their system. v0.6.1 is the first
+Linux users get updates with the rest of their system. v0.7.0 is the first
 release published this way.
 
 Built (in this repo, `packaging/linux/repo/`):
@@ -233,7 +233,7 @@ Built (in this repo, `packaging/linux/repo/`):
   covers it.
 - `fetch-releases.sh` + `build-repo.sh`: the repo is a build artifact,
   regenerated statelessly from the `.deb`/`.rpm` assets of every release
-  from `FIRST_SIGNED_VERSION` (0.6.1) on, checked against `SHA256SUMS`.
+  from `FIRST_SIGNED_VERSION` (0.7.0) on, checked against `SHA256SUMS`.
   Earlier releases stay out: their unsigned `.rpm` would fail `gpgcheck=1`.
   apt: `apt-ftparchive`, suite `stable`, `Release` lists SHA-256 only with
   `Acquire-By-Hash: yes` (apt fetches by-hash with the strongest listed

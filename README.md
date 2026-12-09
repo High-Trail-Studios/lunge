@@ -288,7 +288,7 @@ To remove the repository, delete `/etc/apt/sources.list.d/lunge.sources` and
 `/usr/share/keyrings/hightrail-packages.asc` (apt), `/etc/yum.repos.d/lunge.repo`
 (dnf), or run `sudo zypper removerepo lunge`.
 
-The repository starts at v0.6.1, the first release with a signed `.rpm`.
+The repository starts at v0.7.0, the first release with a signed `.rpm`.
 apt and dnf check every download against the signature, so a tampered
 package or index is refused.
 
@@ -300,7 +300,7 @@ Download the latest build from the repository's **Releases** page:
 |---|---|---|
 | Ubuntu 22.04+, Debian 12+, and derivatives (Mint, Pop!_OS, Zorin, elementary) | `lunge_<version>-1_amd64.deb` | `sudo apt install ./lunge_<version>-1_amd64.deb` |
 | Fedora, RHEL 10 | `lunge-<version>-1.x86_64.rpm` | `sudo dnf install ./lunge-<version>-1.x86_64.rpm` |
-| openSUSE Leap 16, Tumbleweed | `lunge-<version>-1.x86_64.rpm` | `sudo rpm --import https://packages.hightrailstudios.com/keys/hightrail-packages.asc`, then `sudo zypper install ./lunge-<version>-1.x86_64.rpm` (v0.6.1+; older releases need `--allow-unsigned-rpm`) |
+| openSUSE Leap 16, Tumbleweed | `lunge-<version>-1.x86_64.rpm` | `sudo rpm --import https://packages.hightrailstudios.com/keys/hightrail-packages.asc`, then `sudo zypper install ./lunge-<version>-1.x86_64.rpm` (v0.7.0+; older releases need `--allow-unsigned-rpm`) |
 | macOS (Apple silicon and Intel) | `lunge-<version>-macos-universal.tar.gz` | Unpack and follow `README-macos.txt` inside |
 | Windows 10/11 (x86_64) | `lunge-<version>-windows-x86_64.zip` | Unzip and follow `README-windows.txt` inside (portable, nothing installed) |
 
@@ -317,7 +317,7 @@ The Linux packages need glibc 2.35 or newer. CI installs and launches every
 build on Ubuntu 22.04 and 24.04, Debian 13, Fedora, and openSUSE Leap 16.
 Mint, Pop!_OS, Zorin, and elementary aren't tested directly; they're expected
 to work through their Ubuntu base. RHEL 10 is expected to work but isn't
-tested. RHEL/Rocky 9 and older (glibc 2.34) aren't supported. From v0.6.1
+tested. RHEL/Rocky 9 and older (glibc 2.34) aren't supported. From v0.7.0
 the `.rpm` is GPG-signed; the `.deb` isn't signed itself (apt doesn't check
 `.deb` signatures), but the repository's signed index covers it. CI also
 builds the repositories for every change with a throwaway key and installs
