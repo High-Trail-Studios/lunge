@@ -3,6 +3,7 @@
 // A GUI app on Windows: without this, launching Lunge also opens a console.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod add_access_key;
 mod add_session;
 mod app;
 mod create_dialog;

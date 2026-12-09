@@ -2,7 +2,8 @@
 
 Lunge is a desktop GUI over the AWS CLI for AWS SSO sessions: list sessions,
 show live/expired state, re-login in one click, open the console for a role.
-It also lists access-key ("single account") profiles, read-only for now.
+It also lists access-key ("single account") profiles and can add one through
+the CLI; signing in with them isn't built yet.
 (Briefly called "Luge" during planning; the name is Lunge everywhere now.)
 
 ## Invariant: no credential custody
@@ -51,6 +52,25 @@ Two in-memory exceptions, both owner-approved:
   after the first key reports which keys landed, and the block is re-read
   afterwards to check the answers landed in the right keys. Don't replace
   this with a direct write without the owner's say-so.
+
+- **Adding an access-key profile** (`lunge_core::access_keys`, owner
+  decision 2026-12-07): the user types a profile name, access key ID,
+  secret, and region; Lunge runs `aws configure --profile NAME` and pipes
+  the four prompt answers (key ID, secret, region, empty output) to its
+  stdin, so the CLI writes `~/.aws/credentials` and `~/.aws/config`. The
+  keys are in Lunge's memory only until piped: never on a command line
+  (`aws configure set aws_secret_access_key …` would expose it via `ps`),
+  never in a temp file (`aws configure import` needs one), never logged.
+  The secret is a masked egui field, moved into a zeroing `SecretKey` on
+  Save; the field and its `TextEditState` (whose undo history holds the
+  plain text) are dropped on Save and when leaving the pane. Taken names
+  are refused first (`aws configure --profile X` overwrites an existing
+  X), `AWS_*` credential/region env vars are cleared for the child, and
+  the files are re-read afterwards (values masked) to check the keys are
+  in the credentials file and the region landed. `ASIA` (temporary) keys
+  are refused: no session-token field. Tested against CLI 2.36.48 on
+  Linux; the CLI reads these prompts with plain `input()`, so Windows
+  should work too, but run the ignored `real_cli` test there to confirm.
 
 - **Lunge's own settings** (`lunge_core::settings`, owner decision
   2026-11-28): options that mean nothing to the AWS CLI (a session's
@@ -127,10 +147,10 @@ change that would weaken it needs an explicit decision from the owner.
 
 ## Scope (v1)
 
-AWS SSO sessions, plus a read-only list of access-key profiles (sign-in for
-those is deferred). No SAML or role-chaining session types. No config
-editing beyond the profile rename, CLI-driven creation of sessions and
-profiles, and setting a profile's region through the CLI (no editing or
+AWS SSO sessions, plus listing and adding access-key profiles (sign-in,
+editing, and rotation for those are deferred). No SAML or role-chaining
+session types. No config editing beyond the profile rename, CLI-driven
+creation of sessions and profiles (SSO and access-key), and setting a profile's region through the CLI (no editing or
 deleting sessions), credential routing, or general-purpose engine. Lunge's
 own per-session settings (default region for new profiles, excluded regions,
 account tags) are in its settings file, not the AWS config.
