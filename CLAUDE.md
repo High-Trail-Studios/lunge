@@ -221,7 +221,7 @@ pixels, names, logos, icons, strings, or layout.
 
 Goal: `apt install lunge` / `dnf install lunge` / `zypper install lunge`
 from our own signed repos at `https://packages.hightrailstudios.com`, so
-Linux users get updates with the rest of their system. v0.6.1 is the first
+Linux users get updates with the rest of their system. v0.7.0 is the first
 release published this way.
 
 Built (in this repo, `packaging/linux/repo/`):
@@ -233,7 +233,7 @@ Built (in this repo, `packaging/linux/repo/`):
   covers it.
 - `fetch-releases.sh` + `build-repo.sh`: the repo is a build artifact,
   regenerated statelessly from the `.deb`/`.rpm` assets of every release
-  from `FIRST_SIGNED_VERSION` (0.6.1) on, checked against `SHA256SUMS`.
+  from `FIRST_SIGNED_VERSION` (0.7.0) on, checked against `SHA256SUMS`.
   Earlier releases stay out: their unsigned `.rpm` would fail `gpgcheck=1`.
   apt: `apt-ftparchive`, suite `stable`, `Release` lists SHA-256 only with
   `Acquire-By-Hash: yes` (apt fetches by-hash with the strongest listed
@@ -250,6 +250,7 @@ Built (in this repo, `packaging/linux/repo/`):
   Fedora, and openSUSE Leap 16; `publish-repo.yml` repeats it with the real
   key before uploading. Tested 2026-12-05: RSA 4096 and Ed25519 both
   install on all four, and tampered `InRelease`/`repomd.xml` are refused.
+  The test key is Ed25519 by default, matching the real one.
 - `publish.sh` uploads in order: packages, then hash-named indexes
   (immutable, `max-age` a year), then plain `Packages`, then signed
   metadata (5 minutes), then client config; then invalidates only those
@@ -264,8 +265,8 @@ Built (in this repo, `packaging/linux/repo/`):
   `PACKAGES_DISTRIBUTION_ID`. `import-key.sh` warns 30 days before the
   subkey expires.
 
-Infra (`terraform-environments/accounts/hightrail-prod/lunge_repo`, written,
-not applied): the org-wide host, separate from the website's bucket so a
+Infra (`terraform-environments/accounts/hightrail-prod/lunge_repo`, applied
+2026-12-05): the org-wide host, separate from the website's bucket so a
 site deploy can never touch the repos. `terraform-aws-static-website`
 (private bucket, OAC, CloudFront, no function, no versioning,
 `force_destroy` since contents are rebuildable); the ACM certificate and
@@ -284,9 +285,11 @@ by the owner, never CI.
   expiry date and rotate well ahead of it.
 - The key's fingerprint is published on the website and in the README, not
   only next to the key.
+- **Key algorithm: Ed25519** (owner decision 2026-12-05), for the primary and
+  the signing subkey. Ed25519 `.rpm` signatures sit in `DSAHEADER`, not
+  `RSAHEADER`; the scripts' signature checks read both.
 
-Open decisions (owner): key algorithm (RSA 4096 or Ed25519; both pass the
-install tests); whether the key is a High Trail org key (the file name
+Open decisions (owner): whether the key is a High Trail org key (the file name
 assumes so) or Lunge-only; whether the `.deb`/`.rpm` themselves install
 the repo config and keyring (the "download once, then updates arrive"
 pattern, which also rotates the key for users automatically).
