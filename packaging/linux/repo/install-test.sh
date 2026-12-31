@@ -5,7 +5,7 @@
 # A repository that isn't signed correctly fails here, not on users' machines.
 #
 #   packaging/linux/repo/install-test.sh IMAGE SITE_DIR BASE_URL VERSION
-#   packaging/linux/repo/install-test.sh fedora:45 site https://packages.hightrailstudios.com 0.6.1
+#   packaging/linux/repo/install-test.sh fedora:45 site https://packages.hightrailstudios.com 0.7.0
 #
 # SITE_DIR is the host's root: lunge/ from build-repo.sh, plus
 # keys/hightrail-packages.asc. BASE_URL is the one build-repo.sh wrote into
@@ -61,7 +61,7 @@ docker run --rm --network host -v "$site:/site:ro" \
     # fingerprint would; gpgcheck and repo_gpgcheck stay on.
     dnf install -y -q lunge
     got=$(rpm -q --qf "%{VERSION}-%{RELEASE}" lunge)
-    rpm -q --qf "%{RSAHEADER:pgpsig}\n" lunge
+    rpm -q --qf "%|DSAHEADER?{%{DSAHEADER:pgpsig}}:{%{RSAHEADER:pgpsig}}|\n" lunge
     remove() { dnf remove -y -q lunge; }
   elif command -v zypper >/dev/null; then
     swap /site/lunge/lunge.repo > /tmp/lunge.repo

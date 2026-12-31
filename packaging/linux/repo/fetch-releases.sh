@@ -5,7 +5,7 @@
 # releases alone.
 #
 #   packaging/linux/repo/fetch-releases.sh DEST FIRST_VERSION
-#   packaging/linux/repo/fetch-releases.sh dist/pkgs 0.6.1
+#   packaging/linux/repo/fetch-releases.sh dist/pkgs 0.7.0
 #
 # FIRST_VERSION is the first release whose .rpm is signed. Earlier releases
 # stay on GitHub but out of the repositories: their unsigned .rpm would fail
