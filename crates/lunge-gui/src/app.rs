@@ -658,6 +658,7 @@ impl eframe::App for LungeApp {
                         .alt_text("Lunge by High Trail Studios"),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    about_button(ui);
                     self.theme.picker(ui);
                     if ui
                         .button("Refresh")
@@ -711,6 +712,16 @@ impl eframe::App for LungeApp {
             ctx.request_repaint_after(IDLE_REPAINT_INTERVAL);
         }
     }
+}
+
+/// The "?" at the end of the header: which version this is. Help and
+/// documentation links go here once the website has them.
+fn about_button(ui: &mut Ui) {
+    let button = ui.button("?").on_hover_text("About Lunge");
+    // Closes only on a click outside, so the version can be selected and copied.
+    egui::Popup::from_toggle_button_response(&button)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| ui.label(concat!("Lunge ", env!("CARGO_PKG_VERSION"))));
 }
 
 // ---------------------------------------------------------------- status bar
