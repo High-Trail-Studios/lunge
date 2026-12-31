@@ -1,0 +1,9 @@
+# Off so every issue starts from a form, with its warning that issues are public.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/High-Trail-Studios/lunge/security/advisories/new
+    about: Goes privately to the maintainers. Please don't open a public issue.
+  - name: Read the docs
+    url: https://hightrailstudios.com/lunge/docs/
+    about: Getting started, accounts and settings, and troubleshooting.

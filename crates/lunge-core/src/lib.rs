@@ -1,8 +1,8 @@
 //! UI-agnostic core for Lunge.
 //!
 //! This crate owns AWS config parsing, SSO session state, triggering
-//! `aws sso login`, and console federation. It must never depend on a GUI
-//! toolkit; `lunge-gui` is a thin front end over it.
+//! `aws sso login`, and (planned, not built yet) console federation. It must
+//! never depend on a GUI toolkit; `lunge-gui` is a thin front end over it.
 //!
 //! # Invariant: no credential custody
 //!
@@ -11,8 +11,8 @@
 //! (`~/.aws/config`, `~/.aws/sso/cache/`) and shells out to the CLI to act.
 //!
 //! The exceptions, all in memory only and never written to disk, logged, or
-//! cached: console federation holds short-lived role credentials for the
-//! federation HTTP call; `accounts` holds a Live session's access token for
+//! cached: console federation, once built, holds short-lived role credentials
+//! for the federation HTTP call; `accounts` holds a Live session's access token for
 //! the SSO portal requests; and `access_keys` holds the keys a user types
 //! until they're piped to `aws configure`, which saves them.
 //!

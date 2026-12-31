@@ -6,12 +6,11 @@
 </h1>
 
 A small desktop app for AWS SSO sessions. See every SSO profile, know at a
-glance which sessions are live or expired, re-login in one click, and open the
-AWS console for a role in one click.
+glance which sessions are live or expired, and log in again in one click.
 
-> **Status: pre-alpha.** Listing sessions with their state, one-click login,
-> and light/dark theming work. Opening the AWS console (M2) is not built
-> yet. Expect rough edges; see [Limitations](#limitations).
+> **Status: beta.** Listing sessions and their accounts, logging in, and
+> creating profiles work today. Opening the AWS console is planned but not
+> built yet. Expect rough edges; see [Limitations](#limitations).
 
 ## What you see
 
@@ -132,10 +131,11 @@ holds your credentials:
   copy.
 - **Lunge never stores, encrypts, or persists credentials or tokens.** There
   is no Lunge vault, keychain entry, or config file holding secrets.
-- **One narrow exception: opening the console.** To build a console sign-in
-  URL, Lunge obtains short-lived role credentials and passes them to the AWS
-  federation endpoint. Those credentials live in memory only for that one HTTP
-  call. They are never written to disk, logged, or cached.
+- **Planned exception: opening the console.** This isn't built yet, so Lunge
+  handles no role credentials today. Building a console sign-in URL means
+  passing short-lived role credentials to the AWS federation endpoint. When
+  that ships, they will be held in memory only for that one HTTP call, and
+  never written to disk, logged, or cached.
 
 If you uninstall Lunge, your AWS CLI setup is exactly as it was, apart from
 any sessions and profiles you added or renamed through it.
@@ -183,8 +183,7 @@ shares no code, name, or visual identity with it, and is not affiliated with
 it.
 
 **v1 is built around AWS SSO (IAM Identity Center).** Access-key profiles are
-listed and can be added, but Lunge can't sign in or open the console with
-them yet. SAML and
+listed and can be added, but Lunge can't sign in with them yet. SAML and
 role chaining aren't supported. Apart from renaming a profile, Lunge does not
 edit your AWS config or credentials itself: new sessions and profiles are
 written by the AWS CLI, which Lunge runs for you. It doesn't route
@@ -192,13 +191,15 @@ credentials to other tools or replace the AWS CLI; it requires it.
 
 ## Limitations
 
+- **Lunge can't open the AWS console yet**, for SSO roles or access-key
+  profiles. It's planned.
 - **Legacy SSO profiles aren't shown.** Profiles with `sso_start_url`
   directly in the profile (no `sso_session`) appear under "config issues".
   Run `aws configure sso` to move them to an `[sso-session]` block.
 - **Single accounts: list and add only.** Access-key profiles (from
   `~/.aws/credentials`, or keys placed in `~/.aws/config`) appear under Single
   accounts, and **Add access key** creates new ones. There's no sign-in,
-  console action, key rotation, or editing for them yet, and no support for
+  key rotation, or editing for them yet, and no support for
   temporary keys with a session token. Adding one relies on the order of
   `aws configure`'s four prompts; if a future CLI changes them, Lunge's
   check afterwards reports the mismatch.
@@ -349,7 +350,7 @@ cargo build --release -p lunge-gui && cargo generate-rpm -p crates/lunge-gui   #
 
 | Crate        | Role                                                                 |
 |--------------|----------------------------------------------------------------------|
-| `lunge-core` | Library: config parsing, session state, SSO login, console federation. No GUI dependencies. |
+| `lunge-core` | Library: config parsing, session state, accounts and roles, SSO login, profile creation. No GUI dependencies. |
 | `lunge-gui`  | The `lunge` binary: a thin [egui](https://github.com/emilk/egui) front end over `lunge-core`. |
 
 ## License

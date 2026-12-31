@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in Lunge is broken or behaves oddly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Leave out account IDs, start URLs, and keys, and check screenshots for them too.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include the text of any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Ubuntu 24.04, macOS 15, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: lunge-version
+    attributes:
+      label: Lunge version
+      description: Click **?** in Lunge's header to see it.
+      placeholder: 0.7.1
+    validations:
+      required: true
+  - type: input
+    id: aws-version
+    attributes:
+      label: AWS CLI version
+      description: The output of `aws --version`. If the command isn't found, say so.
+    validations:
+      required: true
