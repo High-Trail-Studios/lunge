@@ -282,7 +282,7 @@ dnf and zypper ask you to trust the key the first time; check that the
 fingerprint they show matches the one below. On apt, compare with
 `gpg --show-keys /usr/share/keyrings/hightrail-packages.asc`.
 
-Signing key fingerprint: `BECBDBA52E300BE0E940A624A0A728A83C4CCB06`
+Signing key fingerprint: `F1F4511F78C4A1F0FBA32FA65595F51B7925BB66`
 
 To remove the repository, delete `/etc/apt/sources.list.d/lunge.sources` and
 `/usr/share/keyrings/hightrail-packages.asc` (apt), `/etc/yum.repos.d/lunge.repo`
