@@ -1,0 +1,21 @@
+name: Idea
+description: Suggest something that would make Lunge more useful.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Leave out account IDs, start URLs, and keys, and check screenshots for them too.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: The task itself, and how you get it done today.
+    validations:
+      required: true
+  - type: textarea
+    id: help
+    attributes:
+      label: What would help?
+    validations:
+      required: true
