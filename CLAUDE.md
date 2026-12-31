@@ -1,7 +1,8 @@
 # Lunge — project notes for AI assistants
 
 Lunge is a desktop GUI over the AWS CLI for AWS SSO sessions: list sessions,
-show live/expired state, re-login in one click, open the console for a role.
+show live/expired state, re-login in one click. Opening the console for a role
+is planned (BRI-171 to BRI-173), not built.
 It also lists access-key ("single account") profiles and can add one through
 the CLI; signing in with them isn't built yet.
 (Briefly called "Luge" during planning; the name is Lunge everywhere now.)
@@ -119,8 +120,8 @@ change that would weaken it needs an explicit decision from the owner.
 ## Structure
 
 - `crates/lunge-core`: library. Config parsing, session state, SSO login,
-  console federation. Must never depend on egui or any GUI crate. Unit-test
-  logic here.
+  console federation (planned). Must never depend on egui or any GUI crate.
+  Unit-test logic here.
 - `crates/lunge-gui`: the `lunge` binary. A thin egui front end; no business
   logic.
 - Keep the provider boundary clean (AWS today). The sidebar is a provider
