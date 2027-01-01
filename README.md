@@ -18,7 +18,13 @@ The sidebar lists your AWS **SSO sessions** (each `[sso-session]` in your AWS
 config, with its state) and **single accounts** (profiles with access keys).
 Select an SSO session to see its state, how long until it expires, and the
 accounts and roles that use it. The window re-reads everything every 30
-seconds, and **Refresh** does it on demand.
+seconds, and **Refresh** does it on demand. Right-click an SSO session to log
+in, refresh it, or open its settings. **?** shows which version you're running
+and links to the help site.
+
+A single account called **default** is the AWS CLI's own fallback: `aws` uses
+it when a command has no `--profile` and `AWS_PROFILE` isn't set. It's listed
+only if your AWS files hold keys for it. Lunge doesn't create or rename it.
 
 **Add SSO session** asks what `aws configure sso` asks before you sign in:
 a session name, your start URL, the SSO region, and the registration scopes
@@ -143,7 +149,7 @@ any sessions and profiles you added or renamed through it.
 **Renaming a profile** (the **Rename** button on an account) is the one
 change Lunge makes to AWS files, because the AWS CLI has no rename command.
 It changes only that profile's `[profile NAME]` line in `~/.aws/config`:
-you see the exact before and after first, a timestamped backup
+the dialog lists each step with the exact before and after, a timestamped backup
 (`config.lunge-backup-<time>`) is saved next to the file, and the new file is
 swapped in only once fully written. Lunge refuses the rename if the name is
 taken, if another profile refers to this one by `source_profile`, if the

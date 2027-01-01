@@ -14,7 +14,7 @@ use lunge_core::login::AwsCli;
 use lunge_core::profiles::{NewProfile, OUTPUT_FORMATS};
 use lunge_core::{naming, rename};
 
-use crate::style;
+use crate::{popup, style};
 
 pub struct CreateProfileDialog {
     cli: AwsCli,
@@ -162,10 +162,8 @@ impl CreateProfileDialog {
 
         let busy = self.creating.is_some();
         let mut outcome = Outcome::Open;
-        let modal = egui::Modal::new(egui::Id::unique("create-profile")).show(ctx, |ui| {
-            ui.set_width(460.0);
+        let dialog = popup::show(ctx, "create-profile", "Name this account", 480.0, |ui| {
             let dark = ui.visuals().dark_mode;
-            ui.heading("Name this account");
             ui.label(
                 RichText::new(format!(
                     "{}  ·  {}  ·  {}",
@@ -218,19 +216,13 @@ impl CreateProfileDialog {
                 }
                 None => {
                     ui.label("Lunge will run:");
-                    egui::Frame::new()
-                        .inner_margin(8.0)
-                        .corner_radius(4.0)
-                        .fill(ui.visuals().extreme_bg_color)
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            for command in self.commands() {
-                                ui.add(
-                                    egui::Label::new(RichText::new(command).monospace().small())
-                                        .wrap(),
-                                );
-                            }
-                        });
+                    popup::code_frame(ui, |ui| {
+                        for command in self.commands() {
+                            ui.add(
+                                egui::Label::new(RichText::new(command).monospace().small()).wrap(),
+                            );
+                        }
+                    });
                     ui.label(
                         RichText::new(
                             "The AWS CLI adds the profile to your AWS config; Lunge doesn't edit the file.",
@@ -262,7 +254,7 @@ impl CreateProfileDialog {
                 }
             });
         });
-        if !busy && modal.should_close() && matches!(outcome, Outcome::Open) {
+        if !busy && dialog.close && matches!(outcome, Outcome::Open) {
             outcome = Outcome::Cancelled;
         }
         outcome

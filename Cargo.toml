@@ -28,6 +28,8 @@ eframe = { version = "0.37.0", default-features = false, features = [
   "clipboard",
   "default_fonts",
   "glow",
+  # Opens links in the browser; without it, clicking one does nothing.
+  "links",
   # Remembers zoom, theme, and window size (no AWS data) between launches.
   "persistence",
   "wayland",

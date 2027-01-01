@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, RichText};
 use lunge_core::rename::{self, RenamePlan};
 
-use crate::style;
+use crate::{popup, style};
 
 pub struct RenameDialog {
     config_path: PathBuf,
@@ -61,12 +61,10 @@ impl RenameDialog {
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome {
         self.refresh_plan();
         let mut outcome = Outcome::Open;
-        let modal = egui::Modal::new(egui::Id::unique("rename-profile")).show(ctx, |ui| {
-            ui.set_width(420.0);
+        let dialog = popup::show(ctx, "rename-profile", "Rename profile", 480.0, |ui| {
             let dark = ui.visuals().dark_mode;
-            ui.heading("Rename profile");
-            ui.add_space(6.0);
-            ui.label(RichText::new(&self.old_name).weak());
+            ui.label(format!("New name for {}", self.old_name));
+            ui.add_space(4.0);
             let edit = ui.add(
                 egui::TextEdit::singleline(&mut self.input)
                     .hint_text("new profile name")
@@ -78,33 +76,9 @@ impl RenameDialog {
             }
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
-            ui.add_space(8.0);
+            ui.add_space(12.0);
             match &self.plan {
-                Ok(plan) => {
-                    ui.label(format!("Changes one line in {}:", plan.target().display()));
-                    egui::Frame::new()
-                        .inner_margin(8.0)
-                        .corner_radius(4.0)
-                        .fill(ui.visuals().extreme_bg_color)
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(
-                                RichText::new(&plan.before_line)
-                                    .monospace()
-                                    .strikethrough()
-                                    .weak(),
-                            );
-                            ui.label(RichText::new(&plan.after_line).monospace());
-                        });
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(
-                            "A backup of the file is saved next to it first. Scripts or \
-                             AWS_PROFILE settings that use the old name will need updating.",
-                        )
-                        .weak(),
-                    );
-                }
+                Ok(plan) => what_rename_does(ui, plan),
                 Err(message) if !message.is_empty() => {
                     ui.colored_label(style::error_color(dark), message);
                 }
@@ -122,7 +96,7 @@ impl RenameDialog {
                 ui.colored_label(style::error_color(dark), error);
             }
 
-            ui.add_space(10.0);
+            ui.add_space(14.0);
             ui.horizontal(|ui| {
                 let can_rename = self.plan.is_ok();
                 let clicked = ui
@@ -136,7 +110,7 @@ impl RenameDialog {
                 }
             });
         });
-        if modal.should_close() && matches!(outcome, Outcome::Open) {
+        if dialog.close && matches!(outcome, Outcome::Open) {
             outcome = Outcome::Cancelled;
         }
         outcome
@@ -160,4 +134,31 @@ impl RenameDialog {
             }
         }
     }
+}
+
+/// Everything Rename will do. There's no command to show, unlike the other
+/// dialogs, because the AWS CLI can't rename a profile.
+fn what_rename_does(ui: &mut egui::Ui, plan: &RenamePlan) {
+    let file = style::display_path(plan.target());
+    ui.label(RichText::new("WHAT RENAME DOES").small().weak().strong());
+    ui.add_space(2.0);
+    ui.label(format!("1. Copies {file} to a dated backup beside it."));
+    ui.label(format!("2. Changes one line in {file}:"));
+    ui.add_space(2.0);
+    popup::code_frame(ui, |ui| {
+        ui.label(
+            RichText::new(format!("- {}", plan.before_line))
+                .monospace()
+                .weak(),
+        );
+        ui.label(RichText::new(format!("+ {}", plan.after_line)).monospace());
+    });
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new(
+            "The AWS CLI has no rename command, so Lunge edits this line itself. Scripts or \
+             AWS_PROFILE settings that use the old name will need updating.",
+        )
+        .weak(),
+    );
 }
