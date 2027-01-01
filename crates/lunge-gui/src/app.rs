@@ -17,6 +17,7 @@ use lunge_core::settings::{self, Settings, Tag};
 use lunge_core::time::OffsetDateTime;
 use lunge_core::{Inventory, SessionEntry};
 
+use crate::about_dialog;
 use crate::add_access_key::{self, AddAccessKeyForm};
 use crate::add_session::{self, AddSessionForm};
 use crate::create_dialog::{self, CreateProfileDialog};
@@ -107,6 +108,7 @@ pub struct LungeApp {
     settings_path: Option<PathBuf>,
     /// The open Session settings dialog.
     session_settings: Option<SessionSettingsDialog>,
+    about_open: bool,
 }
 
 struct RegionUpdate {
@@ -155,7 +157,8 @@ enum Action {
         account_name: String,
         role_name: String,
     },
-    RefreshAccounts(String),
+    /// Re-read the session's state, and ask AWS for its accounts again.
+    RefreshSession(String),
     /// Set a profile's default region (through the CLI).
     SetRegion {
         session: String,
@@ -216,6 +219,7 @@ impl LungeApp {
             settings: Ok(Settings::default()),
             settings_path: settings::default_path(),
             session_settings: None,
+            about_open: false,
         };
         app.settings = app.load_settings();
         app.selection = app.fallback_selection();
@@ -437,8 +441,9 @@ impl LungeApp {
                 .with_default_region(default_region);
                 self.create = Some((session, dialog));
             }
-            Action::RefreshAccounts(session) => {
+            Action::RefreshSession(session) => {
                 self.accounts.remove(&session);
+                self.reload();
             }
             Action::SetRegion {
                 session,
@@ -658,7 +663,9 @@ impl eframe::App for LungeApp {
                         .alt_text("Lunge by High Trail Studios"),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    about_button(ui);
+                    if ui.button("?").on_hover_text("About Lunge").clicked() {
+                        self.about_open = true;
+                    }
                     self.theme.picker(ui);
                     if ui
                         .button("Refresh")
@@ -704,6 +711,9 @@ impl eframe::App for LungeApp {
         self.show_rename_dialog(ui.ctx());
         self.show_create_dialog(ui.ctx());
         self.show_session_settings_dialog(ui.ctx());
+        if self.about_open {
+            self.about_open = about_dialog::show(ui.ctx());
+        }
 
         let ctx = ui.ctx();
         if self.login.is_some() || self.region_update.is_some() {
@@ -712,16 +722,6 @@ impl eframe::App for LungeApp {
             ctx.request_repaint_after(IDLE_REPAINT_INTERVAL);
         }
     }
-}
-
-/// The "?" at the end of the header: which version this is. Help and
-/// documentation links go here once the website has them.
-fn about_button(ui: &mut Ui) {
-    let button = ui.button("?").on_hover_text("About Lunge");
-    // Closes only on a click outside, so the version can be selected and copied.
-    egui::Popup::from_toggle_button_response(&button)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| ui.label(concat!("Lunge ", env!("CARGO_PKG_VERSION"))));
 }
 
 // ---------------------------------------------------------------- status bar
@@ -777,15 +777,14 @@ impl LungeApp {
         }
         ui.add_space(4.0);
 
-        let mut action = None;
-        let mut select = |ui: &mut Ui, selection: Selection, status: Option<Status>, text: &str| {
+        let select = |ui: &mut Ui, selection: Selection, status: Option<Status>, text: &str| {
             let selected = self.selection == selection;
-            if sidebar_row(ui, selected, status, text).clicked() {
-                action = Some(Action::Select(selection));
-            }
+            sidebar_row(ui, selected, status, text)
+                .clicked()
+                .then_some(Action::Select(selection))
         };
 
-        select(ui, Selection::AddSession, None, "+  Add SSO session");
+        let mut action = select(ui, Selection::AddSession, None, "+  Add SSO session");
 
         let Ok(inventory) = &self.inventory else {
             return action;
@@ -801,23 +800,26 @@ impl LungeApp {
                 color: style::status_color(&entry.state, dark),
                 label: Some(entry.state.to_string()),
             };
-            select(
-                ui,
-                Selection::Session(entry.session.name.clone()),
-                Some(status),
-                &entry.session.name,
-            );
+            let selection = Selection::Session(entry.session.name.clone());
+            let selected = self.selection == selection;
+            let row = sidebar_row(ui, selected, Some(status), &entry.session.name);
+            // Right-clicking selects too: a login's progress and any errors
+            // show in the detail pane.
+            if row.clicked() || row.secondary_clicked() {
+                action = Some(Action::Select(selection));
+            }
+            row.context_menu(|ui| {
+                if let Some(chosen) = session_menu(ui, entry, self.login.as_ref()) {
+                    action = Some(chosen);
+                }
+            });
         }
 
         section_label(ui, "SINGLE ACCOUNTS");
-        select(ui, Selection::AddAccessKey, None, "+  Add access key");
+        action = select(ui, Selection::AddAccessKey, None, "+  Add access key").or(action);
         for profile in &inventory.access_key_profiles {
-            select(
-                ui,
-                Selection::AccessKeyProfile(profile.name.clone()),
-                None,
-                &profile.name,
-            );
+            let selection = Selection::AccessKeyProfile(profile.name.clone());
+            action = select(ui, selection, None, &profile.name).or(action);
         }
 
         if !inventory.issues.is_empty() {
@@ -830,9 +832,43 @@ impl LungeApp {
                 color: style::error_color(dark),
                 label: None,
             };
-            select(ui, Selection::Issues, Some(status), &text);
+            action = select(ui, Selection::Issues, Some(status), &text).or(action);
         }
         action
+    }
+}
+
+/// A session's right-click menu: the same actions as its detail pane.
+fn session_menu(ui: &mut Ui, entry: &SessionEntry, login: Option<&LoginProcess>) -> Option<Action> {
+    let name = &entry.session.name;
+    let mut action = None;
+    if login.is_some_and(|p| p.session() == name) {
+        if ui.button("Cancel login").clicked() {
+            action = Some(Action::CancelLogin);
+        }
+    } else if ui
+        .add_enabled(
+            login.is_none(),
+            egui::Button::new(login_label(&entry.state)),
+        )
+        .on_disabled_hover_text("Another login is in progress")
+        .clicked()
+    {
+        action = Some(Action::Login(name.clone()));
+    }
+    if ui.button("Refresh").clicked() {
+        action = Some(Action::RefreshSession(name.clone()));
+    }
+    if ui.button("Settings").clicked() {
+        action = Some(Action::OpenSessionSettings(name.clone()));
+    }
+    action
+}
+
+fn login_label(state: &SessionState) -> &'static str {
+    match state {
+        SessionState::Live { .. } => "Log in again",
+        _ => "Log in",
     }
 }
 
@@ -1101,6 +1137,13 @@ fn access_key_detail(ui: &mut Ui, profile: &AccessKeyProfile) {
     ui.label(format!(
         "The AWS CLI keeps this profile's keys in {file}. Lunge reads only the profile name, never the keys."
     ));
+    if profile.name == "default" {
+        ui.add_space(6.0);
+        ui.label(
+            "This is the AWS CLI's own fallback: aws commands use it whenever you don't pass \
+             --profile or set AWS_PROFILE. Lunge doesn't create or rename it.",
+        );
+    }
     ui.add_space(6.0);
     ui.label(
         RichText::new("Sign-in and console access for access-key profiles aren't supported yet.")
@@ -1197,7 +1240,7 @@ impl SessionDetail<'_> {
                         .on_hover_text("Ask AWS again which accounts and roles you can use")
                         .clicked()
                     {
-                        action = Some(Action::RefreshAccounts(session.name.clone()));
+                        action = Some(Action::RefreshSession(session.name.clone()));
                     }
                 });
             }
@@ -1321,10 +1364,7 @@ impl SessionDetail<'_> {
                 .clicked()
                 .then_some(Action::CancelLogin);
         }
-        let label = match self.entry.state {
-            SessionState::Live { .. } => "Log in again",
-            _ => "Log in",
-        };
+        let label = login_label(&self.entry.state);
         let button = ui.add_enabled(!self.other_login_running, egui::Button::new(label));
         let button = if self.other_login_running {
             button.on_disabled_hover_text("Another login is in progress")

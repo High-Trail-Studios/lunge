@@ -10,7 +10,7 @@ use lunge_core::config::SsoSession;
 use lunge_core::regions;
 use lunge_core::settings::{self, Settings};
 
-use crate::style;
+use crate::{popup, style};
 
 /// The dialog keeps this width; a long excluded-regions list adds lines.
 const DIALOG_WIDTH: f32 = 460.0;
@@ -68,85 +68,89 @@ impl SessionSettingsDialog {
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome {
         let mut outcome = Outcome::Open;
-        let modal = egui::Modal::new(egui::Id::unique("session-settings")).show(ctx, |ui| {
-            ui.set_width(DIALOG_WIDTH);
-            let dark = ui.visuals().dark_mode;
-            ui.heading("Session settings");
-            ui.label(RichText::new(format!("{}  ·  {}", self.session, self.start_url)).weak());
-            ui.add_space(10.0);
+        let dialog = popup::show(
+            ctx,
+            "session-settings",
+            "Session settings",
+            DIALOG_WIDTH,
+            |ui| {
+                let dark = ui.visuals().dark_mode;
+                ui.label(RichText::new(format!("{}  ·  {}", self.session, self.start_url)).weak());
+                ui.add_space(10.0);
 
-            ui.label(RichText::new("Default region for new profiles").strong());
-            let not_set = format!("Not set (uses the SSO region, {})", self.sso_region);
-            let shown = match self.default_region.as_deref() {
-                Some(code) => match regions::name(code) {
-                    Some(name) => format!("{code}   {name}"),
-                    None => code.to_string(),
-                },
-                None => not_set.clone(),
-            };
-            ui.add_enabled_ui(self.blocked.is_none(), |ui| {
-                egui::ComboBox::from_id_salt("session-default-region")
-                    .selected_text(shown)
-                    .width(ui.available_width())
-                    .height(320.0)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.default_region, None, not_set);
-                        let offered = regions::REGIONS
-                            .iter()
-                            .filter(|r| !self.excluded.contains(r.code));
-                        for region in offered {
-                            let label = format!("{}   {}", region.code, region.name);
-                            ui.selectable_value(
-                                &mut self.default_region,
-                                Some(region.code.to_string()),
-                                label,
-                            );
-                        }
-                    });
-            });
-            ui.label(
-                RichText::new(
-                    "Filled in when you name an account. Existing profiles keep their own \
+                ui.label(RichText::new("Default region for new profiles").strong());
+                let not_set = format!("Not set (uses the SSO region, {})", self.sso_region);
+                let shown = match self.default_region.as_deref() {
+                    Some(code) => match regions::name(code) {
+                        Some(name) => format!("{code}   {name}"),
+                        None => code.to_string(),
+                    },
+                    None => not_set.clone(),
+                };
+                ui.add_enabled_ui(self.blocked.is_none(), |ui| {
+                    egui::ComboBox::from_id_salt("session-default-region")
+                        .selected_text(shown)
+                        .width(ui.available_width())
+                        .height(320.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.default_region, None, not_set);
+                            let offered = regions::REGIONS
+                                .iter()
+                                .filter(|r| !self.excluded.contains(r.code));
+                            for region in offered {
+                                let label = format!("{}   {}", region.code, region.name);
+                                ui.selectable_value(
+                                    &mut self.default_region,
+                                    Some(region.code.to_string()),
+                                    label,
+                                );
+                            }
+                        });
+                });
+                ui.label(
+                    RichText::new(
+                        "Filled in when you name an account. Existing profiles keep their own \
                      region; change those in the Region column.",
-                )
-                .weak(),
-            );
+                    )
+                    .weak(),
+                );
 
-            ui.add_space(10.0);
-            self.excluded_regions(ui);
+                ui.add_space(10.0);
+                self.excluded_regions(ui);
 
-            ui.add_space(10.0);
-            let location = match &self.path {
-                Some(path) => style::display_path(path),
-                None => "Lunge's settings file".into(),
-            };
-            ui.label(
-                RichText::new(format!(
-                    "Saved in {location}, Lunge's own file. Your AWS config isn't changed."
-                ))
-                .weak()
-                .small(),
-            );
-            if let Some(message) = self.blocked.as_ref().or(self.error.as_ref()) {
-                ui.add_space(4.0);
-                ui.colored_label(style::error_color(dark), message);
-            }
-
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                let can_save = self.blocked.is_none() && self.path.is_some();
-                if ui
-                    .add_enabled(can_save, egui::Button::new("Save"))
-                    .clicked()
-                {
-                    outcome = self.save();
+                ui.add_space(10.0);
+                let location = match &self.path {
+                    Some(path) => style::display_path(path),
+                    None => "Lunge's settings file".into(),
+                };
+                ui.label(
+                    RichText::new(format!(
+                        "Saved in {location}, Lunge's own file. Your AWS config isn't changed."
+                    ))
+                    .weak()
+                    .small(),
+                );
+                if let Some(message) = self.blocked.as_ref().or(self.error.as_ref()) {
+                    ui.add_space(4.0);
+                    ui.colored_label(style::error_color(dark), message);
                 }
-                if ui.button("Cancel").clicked() {
-                    outcome = Outcome::Cancelled;
-                }
-            });
-        });
-        if modal.should_close() && matches!(outcome, Outcome::Open) {
+
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    let can_save = self.blocked.is_none() && self.path.is_some();
+                    if ui
+                        .add_enabled(can_save, egui::Button::new("Save"))
+                        .clicked()
+                    {
+                        outcome = self.save();
+                    }
+                    if ui.button("Cancel").clicked() {
+                        outcome = Outcome::Cancelled;
+                    }
+                });
+            },
+        );
+        if dialog.close && matches!(outcome, Outcome::Open) {
             outcome = Outcome::Cancelled;
         }
         outcome

@@ -14,6 +14,24 @@ pub const BRAND_NAVY: Color32 = Color32::from_rgb(20, 27, 53);
 pub const PROVIDER_ACCENT: Color32 = Color32::from_rgb(232, 135, 48);
 pub const PROVIDER_ACCENT_HOVER: Color32 = Color32::from_rgb(242, 155, 75);
 
+/// A pop-up's background and border: a step away from the panel behind it, so
+/// its edges are easy to find in either theme.
+pub fn popup_fill(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgb(42, 45, 54)
+    } else {
+        Color32::WHITE
+    }
+}
+
+pub fn popup_border(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgb(112, 120, 144)
+    } else {
+        Color32::from_rgb(128, 136, 156)
+    }
+}
+
 /// Background of every other row in a table. egui's default stripe is too
 /// faint to follow a wide row across; this is a step further from the panel
 /// background in each theme, with a slight cool tint.

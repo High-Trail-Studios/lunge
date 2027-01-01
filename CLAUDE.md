@@ -171,6 +171,11 @@ pixels, names, logos, icons, strings, or layout.
   derived from AWS files reaches disk. Never put AWS data in `Prefs`;
   anything keyed by sessions or accounts goes in Lunge's settings file
   (`lunge_core::settings`, above), which the user can see, edit, and delete.
+- Pop-ups all go through `popup::show` (draggable navy title bar, border,
+  Escape or a click outside closes), so they look and behave alike. One that
+  changes AWS files says what it will do first: the CLI commands, or, where
+  the CLI has none (rename), the steps Lunge takes itself. Never show a
+  command Lunge doesn't run.
 - Account tags are a fixed set (`settings::Tag`), stored by name, with
   per-theme colors in `style::tag_color`; always shown with a text badge.
   They're set from the account table's Tag column (click the badge or
