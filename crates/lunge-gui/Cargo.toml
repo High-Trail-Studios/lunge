@@ -1,6 +1,6 @@
 [package]
 name = "lunge-gui"
-description = "Desktop GUI for AWS SSO sessions: see live/expired state, re-login, open the console."
+description = "Desktop GUI for AWS SSO sessions: see live/expired state, log in again, and browse accounts and roles."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -41,7 +41,8 @@ section = "utils"
 license-file = "../../LICENSE"
 extended-description = """\
 Lunge lists your AWS SSO sessions, shows which are live or expired, \
-re-logs in through the AWS CLI, and opens the AWS console for a role. \
+logs in again through the AWS CLI, and lists the accounts and roles each \
+session can use. \
 It never stores credentials: the AWS CLI owns all token persistence."""
 # $auto only sees linked libraries (libc). winit and glutin dlopen the X11,
 # Wayland, xkbcommon, and EGL/GL libraries at runtime, so declare them
